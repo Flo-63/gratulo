@@ -71,3 +71,6 @@ frontend/static/images/*
 # --- Backup / temp ---
 *.bak
 *.orig
+
+# --- Claude Code Session-ID (lokal, nicht versioniert) ---
+.claude-session-id
