@@ -1,0 +1,6 @@
+target-version = "py312"
+extend-exclude = ["frontend/static"]
+
+[lint.per-file-ignores]
+# Bandit-Regeln (scripts/sicherheit.sh) in Tests: Werte und Aufrufe sind fest
+"tests/*" = ["S"]

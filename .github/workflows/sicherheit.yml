@@ -1,0 +1,41 @@
+# Sicherheitsprüfungen: Bandit-Regeln, Geheimnisse in der
+# Git-Historie, bekannte Lücken in Abhängigkeiten. Bei Push, täglich und von Hand.
+name: Sicherheit
+
+on:
+  push:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      # aus gitleaks_8.30.1_checksums.txt (Release auf GitHub), am 28.11.2026 geprüft
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          python-version: "3.12"
+          # Ohne uv.lock gibt es nichts zu cachen; der Cache-Schritt am Ende würde sonst scheitern.
+          enable-cache: ${{ hashFiles('uv.lock') != '' }}
+      - name: Abhängigkeiten
+        if: hashFiles('uv.lock') != ''
+        run: uv sync --frozen
+      - name: gitleaks
+        run: |
+          datei="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${datei}"
+          echo "${GITLEAKS_SHA256}  ${datei}" | sha256sum -c
+          tar -xzf "$datei" gitleaks && sudo mv gitleaks /usr/local/bin/
+      - name: Prüfungen
+        run: scripts/sicherheit.sh

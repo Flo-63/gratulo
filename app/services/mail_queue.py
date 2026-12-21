@@ -231,8 +231,8 @@ def get_queue_status() -> dict:
                 entry = json.loads(last_log_raw)
                 if entry.get("status") == "sent":
                     last_sent = entry.get("timestamp")
-            except Exception:
-                pass
+            except (ValueError, AttributeError):
+                logger.debug("Latest mail log entry is not readable")
 
         # Dynamische Berechnung des nächsten Laufs
         next_run_in = 0

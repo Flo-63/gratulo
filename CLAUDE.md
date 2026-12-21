@@ -1,0 +1,27 @@
+# CLAUDE.md – Gratulo
+
+Web-App für persönliche Glückwunsch-E-Mails zu Geburtstagen, Jubiläen und Terminen. Mehrere Installationen sind produktiv im Einsatz. **Dieses Repo ist öffentlich.**
+
+@docs/REGELN.md
+
+Die gemeinsamen Regeln oben kommen aus `~/Projects/dev-standard` und werden nur dort geändert, ebenso alle Dateien aus `standard.toml`. Hier steht nur, was Gratulo besonders macht.
+
+## Besonderheiten
+Jede mit Grund; [Annahme] heißt: Grund erschlossen, von Flo noch nicht bestätigt. Widerspricht eine dem gemeinsamen Standard, gilt sie.
+
+- **Die Oberfläche bleibt, wie sie ist** (Flo 21.12.2026): HTMX, Alpine und Tailwind; Umbauten nur auf Auftrag. Grund: Die App läuft und wird benutzt.
+- **Öffentliches Repo, Hauptbranch `master`.** Keine Zugangsdaten, keine echten Personen, keine Angaben zu Installationen und keine offenen Schwachstellen, auch nicht in Tests und Commit-Nachrichten. Offene Punkte zur Sicherheit stehen nur lokal in `BACKLOG.md` (nicht versioniert).
+- **`requirements.in` statt `uv.lock`.** `requirements.txt` wird daraus erzeugt (Befehl im Kopf der Datei). Grund: Bestand; die Umstellung hat keinen Nutzen für die Anwender [Annahme].
+- **`scripts/tests.sh` gibt es hier noch nicht.** Tests: `~/.venvs/gratulo/bin/python -m pytest -q`, dazu `scripts/sicherheit.sh`.
+- **Kein Alembic im Einsatz:** Tabellen entstehen beim Start mit `create_all`. Schemaänderungen brauchen deshalb zuerst einen Migrationsweg.
+- **SQLite oder PostgreSQL** über `DB_URL`. Beides muss weiter gehen.
+- **Rate-Limit lässt bei Redis-Ausfall durch.** Grund: Anmelden soll möglich bleiben.
+- **Jede neue öffentliche Adresse** gehört in `OEFFENTLICH` in `tests/test_zugriff.py`. Alles andere muss ohne Anmeldung gesperrt sein.
+
+## Bekannte Punkte
+- Die Adressen der REST-API sind doppelt, zum Beispiel `/api/members/api/members/`, weil das Präfix im Router und beim Einbinden steht. Die API ist abschaltbar. Gefunden am 21.12.2026, nicht geändert, weil andere Installationen die Adressen nutzen könnten.
+
+## Vorschläge für den Standard
+Regeln von hier, die auch anderswo gelten könnten. `dev-standard` sammelt sie ein, Flo entscheidet.
+
+- **Zugriffs-Matrix als Test:** Jede Adresse ist ohne Anmeldung gesperrt, außer sie steht in einer Liste. Grund: Eine vergessene Prüfung fällt sofort auf.

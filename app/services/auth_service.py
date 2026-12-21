@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from typing import Tuple
 
 from fastapi import HTTPException, status
-from jose import jwt
+import jwt
 from sqlalchemy.orm import Session
 
 import pyotp

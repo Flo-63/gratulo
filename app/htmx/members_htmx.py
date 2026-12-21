@@ -308,7 +308,7 @@ async def import_members_commit(request: Request, db: Session = Depends(database
             if idx not in parsed_rows:
                 parsed_rows[idx] = {}
             parsed_rows[idx][field] = value
-        except Exception:
+        except ValueError:  # field name without the expected index
             continue
 
     normalized_rows = []
@@ -383,7 +383,7 @@ async def sync_members_commit(request: Request, db: Session = Depends(database.g
             if idx not in parsed_rows:
                 parsed_rows[idx] = {}
             parsed_rows[idx][field] = value
-        except Exception:
+        except ValueError:  # field name without the expected index
             continue
 
     to_add = []
@@ -433,7 +433,7 @@ async def import_members_revalidate(
             if idx not in parsed_rows:
                 parsed_rows[idx] = {}
             parsed_rows[idx][field] = value
-        except Exception:
+        except ValueError:  # field name without the expected index
             continue
 
     normalized_rows = []

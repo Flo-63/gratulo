@@ -104,6 +104,12 @@ app.include_router(mailer_config_ui.mailer_config_ui_router , include_in_schema=
 app.include_router(auth_ui.auth_ui_router , include_in_schema=False)
 app.include_router(legal_ui.legal_ui_router, include_in_schema=False)
 
+@app.get("/up", include_in_schema=False)
+async def up():
+    """Health check for the proxy and the monitoring; tells nothing about the installation."""
+    return {"status": "ok"}
+
+
 @app.post("/csp-report")
 async def csp_report(request: Request):
     """
@@ -176,4 +182,5 @@ async def shutdown_event():
     Raises:
         Any exceptions raised by FastAPILimiter.close().
     """
-    await FastAPILimiter.close()
+    if FastAPILimiter.redis:  # never initialised when Redis was unreachable at startup
+        await FastAPILimiter.close()

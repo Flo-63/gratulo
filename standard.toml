@@ -1,0 +1,15 @@
+# Gemeinsame Dateien und Werte des Projekts (dev-standard)
+
+[projekt]
+name = "gratulo"
+anzeige = "Gratulo"
+dateien = [
+    ".claude/skills/branch-phase/SKILL.md",
+    ".claude/skills/feedback/SKILL.md",
+    ".claude/skills/phase/SKILL.md",
+    ".claude/skills/phasen/SKILL.md",
+    ".github/workflows/sicherheit.yml",
+    "docs/REGELN.md",
+    "scripts/sicherheit.sh",
+    "tests/unit/test_standard.py",
+]

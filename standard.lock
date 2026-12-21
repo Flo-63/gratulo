@@ -1,0 +1,13 @@
+{
+  "version": "0.2.1",
+  "dateien": {
+    ".claude/skills/branch-phase/SKILL.md": "c89a7bfe283556851acd6dd9ee8c6a95d0f3112d45c872ae1ca0f56c4fdc9d14",
+    ".claude/skills/feedback/SKILL.md": "0e14bde7dd4b76dfcaaecd02bb9a87b6c57c70cc77e130c72777c2208383d0e3",
+    ".claude/skills/phase/SKILL.md": "56dfbca70d63299c1f7f896bcc55ef5346df760cba50975871b40ca634af2c63",
+    ".claude/skills/phasen/SKILL.md": "55612a586aef1c36343665534f41db6ec7e450198d3088ecd204f92f1bc1374f",
+    ".github/workflows/sicherheit.yml": "1df2895f3ee5872964724ea377265f34e913849db7a9c1f84de9e373fd76f150",
+    "docs/REGELN.md": "425216d63ab5aa9be75ab57bce184133197dfcc80722cd81235f0214ca9a83e7",
+    "scripts/sicherheit.sh": "fadf3191c5ee278d10931c1aa393b2315051753e25838a428656232a47151534",
+    "tests/unit/test_standard.py": "50ce8d63b02d87d0e7565f82af9cb546f8a4647e54fdc8c73fe9b4b075b7176c"
+  }
+}

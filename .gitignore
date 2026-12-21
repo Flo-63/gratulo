@@ -74,3 +74,6 @@ frontend/static/images/*
 
 # --- Claude Code Session-ID (lokal, nicht versioniert) ---
 .claude-session-id
+
+# Offene Punkte zur Sicherheit bleiben lokal
+BACKLOG.md

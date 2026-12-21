@@ -147,7 +147,7 @@ def ensure_default_data(db: Session):
             smtp_host="smtp.example.com",
             smtp_port=587,
             smtp_user="dummy@example.com",
-            smtp_password="dummy",
+            smtp_password="dummy",  # noqa: S106 - placeholder, not a credential
             use_tls=True,
             from_address="no-reply@example.com",
         )

@@ -27,7 +27,7 @@ from app.core.constants import BASE_URL
 
 # Fixed Google OIDC endpoints (the config UI only collects client id/secret).
 GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
-GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
+GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"  # noqa: S105 - public URL
 GOOGLE_USERINFO_ENDPOINT = "https://openidconnect.googleapis.com/v1/userinfo"
 
 OAUTH_SCOPE = "openid email profile"
@@ -87,7 +87,7 @@ def build_authorization_url(config, state: str) -> str:
 def _post_form(url: str, data: dict) -> dict:
     """Send an x-www-form-urlencoded POST and parse a JSON response."""
     body = urllib.parse.urlencode(data).encode("utf-8")
-    req = urllib.request.Request(
+    req = urllib.request.Request(  # noqa: S310 - fixed https endpoints
         url,
         data=body,
         headers={
@@ -97,7 +97,7 @@ def _post_form(url: str, data: dict) -> dict:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:  # noqa: S310 - fixed https endpoints
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         raise OAuthError(f"Token-Endpoint antwortete mit HTTP {e.code}")
@@ -107,13 +107,13 @@ def _post_form(url: str, data: dict) -> dict:
 
 def _get_json(url: str, access_token: str) -> dict:
     """Send an authenticated GET and parse a JSON response."""
-    req = urllib.request.Request(
+    req = urllib.request.Request(  # noqa: S310 - fixed https endpoints
         url,
         headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
         method="GET",
     )
     try:
-        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:  # noqa: S310 - fixed https endpoints
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         raise OAuthError(f"Userinfo-Endpoint antwortete mit HTTP {e.code}")
