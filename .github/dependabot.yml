@@ -1,4 +1,4 @@
-# Wöchentlich Updates für Python-Abhängigkeiten (requirements) und GitHub Actions vorschlagen.
+# Wöchentlich Updates für Python-Abhängigkeiten (requirements) vorschlagen.
 version: 2
 updates:
   - package-ecosystem: pip
@@ -6,7 +6,3 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
