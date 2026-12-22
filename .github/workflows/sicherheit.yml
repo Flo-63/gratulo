@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@v10.3.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.12"
           # Ohne uv.lock gibt es nichts zu cachen; der Cache-Schritt am Ende würde sonst scheitern.
