@@ -1,0 +1,4 @@
+# Beispielwerte aus den früheren Vorlagen docker/.env.sample(_de), mit "CHANGE THIS" markiert,
+# nie produktiv genutzt; die Dateien wurden mit 3f3ade1 entfernt (geprüft 22.12.2026).
+d19637aebe3f6d6928a7522315cb45e8e3aab7f1:docker/.env.sample:generic-api-key:4
+d19637aebe3f6d6928a7522315cb45e8e3aab7f1:docker/.env.sample_de:generic-api-key:4
