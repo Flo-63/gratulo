@@ -16,6 +16,7 @@ Jede mit Grund; [Annahme] heißt: Grund erschlossen, von Flo noch nicht bestäti
 - **Kein Alembic im Einsatz:** Tabellen entstehen beim Start mit `create_all`. Schemaänderungen brauchen deshalb zuerst einen Migrationsweg.
 - **SQLite oder PostgreSQL** über `DB_URL`. Beides muss weiter gehen.
 - **Rate-Limit lässt bei Redis-Ausfall durch.** Grund: Anmelden soll möglich bleiben.
+- **Rate-Limits nur über `rate_limit()` aus `app/core/rate_limit.py`**, nie direkt über `RateLimiter`. Grund: ein einheitlicher, getesteter Zählweg. `tests/test_begrenzung.py` prüft jede begrenzte Adresse; neue kommen dort dazu.
 - **Jede neue öffentliche Adresse** gehört in `OEFFENTLICH` in `tests/test_zugriff.py`. Alles andere muss ohne Anmeldung gesperrt sein.
 
 ## Bekannte Punkte

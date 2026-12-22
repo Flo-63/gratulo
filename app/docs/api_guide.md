@@ -22,6 +22,8 @@ Antwort:
 }
 ```
 
+Ein Token gilt in der Vorgabe 60 Minuten (`JWT_EXPIRE_MINUTES`) und sollte so lange wiederverwendet werden. Je IP-Adresse sind 30 Anfragen in 10 Minuten möglich, danach antwortet der Server mit Status 429 und nennt in `Retry-After` die Wartezeit in Sekunden.
+
 ### Token verwenden
 
 ```bash

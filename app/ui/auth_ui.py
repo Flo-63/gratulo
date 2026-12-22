@@ -19,7 +19,7 @@ from fastapi import APIRouter, Request, Depends
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from app.core.rate_limit import rate_limit
+from app.core.rate_limit import pending_2fa_identifier, rate_limit
 
 from fastapi import Form
 
@@ -292,7 +292,10 @@ async def two_factor_form(request: Request):
     )
 
 
-@auth_ui_router.post("/2fa-verify")
+@auth_ui_router.post(
+    "/2fa-verify",
+    dependencies=[Depends(rate_limit(times=5, seconds=600, identifier=pending_2fa_identifier))],
+)
 async def two_factor_verify(
     request: Request,
     token: str = Form(...),

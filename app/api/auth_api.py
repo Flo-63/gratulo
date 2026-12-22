@@ -17,6 +17,7 @@ Purpose   : Manages authentication functionalities for the application, includin
 
 from fastapi import APIRouter, HTTPException, Depends, Form
 from fastapi.security import OAuth2PasswordBearer
+from app.core.rate_limit import rate_limit
 from app.services.auth_service import authenticate_service_user, create_access_token, verify_token
 
 auth_api_router = APIRouter(prefix="/api/auth", tags=["Authentication"])
@@ -24,7 +25,7 @@ auth_api_router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token")
 
 
-@auth_api_router.post("/token")
+@auth_api_router.post("/token", dependencies=[Depends(rate_limit(times=30, seconds=600))])
 def get_token(username: str = Form(...), password: str = Form(...)):
     """
     Authenticates the user and generates a JWT access token upon successful

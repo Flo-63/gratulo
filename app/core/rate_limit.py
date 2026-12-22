@@ -18,10 +18,12 @@ Purpose   : HTTP rate limiting helpers built on fastapi-limiter.
 """
 
 import logging
+from collections.abc import Awaitable, Callable
 
 from fastapi import HTTPException, Request, Response
 from fastapi_limiter import FastAPILimiter
 from fastapi_limiter.depends import RateLimiter
+from redis.exceptions import NoScriptError
 
 from app.core.constants import TRUSTED_PROXY_COUNT
 
@@ -57,7 +59,49 @@ async def client_identifier(request: Request) -> str:
     return f"{ip}:{request.scope['path']}"
 
 
-def rate_limit(times: int, seconds: int):
+class _RouteIndependentLimiter(RateLimiter):
+    """
+    RateLimiter that builds its key from the identifier alone.
+
+    The library also adds the position of the route in ``app.routes``. The
+    identifiers in this module already contain the path, so the key stays unique
+    without depending on FastAPI's routing internals.
+    """
+
+    async def __call__(self, request: Request, response: Response):
+        identifier = self.identifier or FastAPILimiter.identifier
+        callback = self.callback or FastAPILimiter.http_callback
+        key = f"{FastAPILimiter.prefix}:{await identifier(request)}"
+        try:
+            pexpire = await self._check(key)
+        except NoScriptError:  # Redis restarted and lost the script
+            FastAPILimiter.lua_sha = await FastAPILimiter.redis.script_load(FastAPILimiter.lua_script)
+            pexpire = await self._check(key)
+        if pexpire != 0:
+            return await callback(request, response, pexpire)
+
+
+async def pending_2fa_identifier(request: Request) -> str:
+    """
+    Identify a request in the second login step by its account.
+
+    Args:
+        request (Request): The incoming request.
+
+    Returns:
+        str: Account plus path, or the client identifier without a pending login.
+    """
+    account = request.session.get("pending_2fa_user")
+    if not account:
+        return await client_identifier(request)
+    return f"account:{account}:{request.scope['path']}"
+
+
+def rate_limit(
+    times: int,
+    seconds: int,
+    identifier: Callable[[Request], Awaitable[str]] | None = None,
+):
     """
     Build a fail-open rate-limit dependency.
 
@@ -70,11 +114,12 @@ def rate_limit(times: int, seconds: int):
     Args:
         times (int): Allowed requests within the window.
         seconds (int): Window length in seconds.
+        identifier (Callable | None): What to count by. Defaults to the client IP.
 
     Returns:
         Callable: An async FastAPI dependency.
     """
-    limiter = RateLimiter(times=times, seconds=seconds)
+    limiter = _RouteIndependentLimiter(times=times, seconds=seconds, identifier=identifier)
 
     async def dependency(request: Request, response: Response):
         if not FastAPILimiter.redis:
