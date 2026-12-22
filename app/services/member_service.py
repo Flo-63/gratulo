@@ -484,6 +484,7 @@ def commit_members(db: Session, rows: list[dict]) -> None:
     members in the database, then processes a given list of member dictionaries to create new member entries.
     Member-related information such as group associations, birthdays, and membership dates are validated and prepared
     before being saved in the database. The function ensures that a valid group is associated with each member entry.
+    Deleting and adding share one transaction: either all changes are saved or none.
 
     Args:
         db (Session): The database session used for executing queries and committing changes.
@@ -491,9 +492,18 @@ def commit_members(db: Session, rows: list[dict]) -> None:
             keys such as 'email', 'firstname', 'lastname', 'gender', 'group_id', 'group_name', 'member_since',
             and 'birthdate'.
     """
+    try:
+        _replace_members(db, rows)
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+
+
+def _replace_members(db: Session, rows: list[dict]) -> None:
+    """Replaces all members within the current transaction; the caller commits."""
     # 1. Alle bisherigen Mitglieder löschen
     db.query(models.Member).delete()
-    db.commit()
 
     # 2. Neue Mitglieder hinzufügen
     for row in rows:
@@ -550,8 +560,6 @@ def commit_members(db: Session, rows: list[dict]) -> None:
 
         db.add(member)
 
-    # 3. Commit für alle neuen Mitglieder
-    db.commit()
 
 def list_members(db: Session, status: str = "active", search: str = None):
     """
