@@ -31,7 +31,7 @@ aiosmtplib
 email-validator
 
 # Security & Authentication
-bcrypt==3.2.2
+bcrypt==5.1.0
 passlib[bcrypt]
 pyjwt>=2.15.1
 cryptography
