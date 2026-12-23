@@ -320,6 +320,17 @@ async def import_members_commit(request: Request, db: Session = Depends(database
 
     validated = validate_rows(normalized_rows, db)
 
+    if not validated:
+        return jinja_templates.TemplateResponse(
+            request=request,
+            name="partials/members_import_preview.html",
+            context={
+                "db": db,
+                "rows": [],
+                "banner_error": "Der Import enthält keine Mitglieder. Die Mitgliederliste bleibt unverändert."
+            }
+        )
+
     #  Stoppen, wenn es noch Fehler gibt
     if any(r["_errors"] for r in validated):
         return jinja_templates.TemplateResponse(

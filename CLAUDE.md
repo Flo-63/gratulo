@@ -17,7 +17,7 @@ Jede mit Grund; [Annahme] heißt: Grund erschlossen, von Flo noch nicht bestäti
 - **SQLite oder PostgreSQL** über `DB_URL`. Beides muss weiter gehen.
 - **Rate-Limit lässt bei Redis-Ausfall durch.** Grund: Anmelden soll möglich bleiben.
 - **Rate-Limits nur über `rate_limit()` aus `app/core/rate_limit.py`**, nie direkt über `RateLimiter`. Grund: ein einheitlicher, getesteter Zählweg. `tests/test_begrenzung.py` prüft jede begrenzte Adresse; neue kommen dort dazu.
-- **Der Import „ersetzen“ speichert alles oder nichts:** `commit_members()` läuft in einer Transaktion, geprüft in `tests/test_import.py`. Grund: Der Bestand soll nie unvollständig sein.
+- **Der Import „ersetzen“ speichert alles oder nichts:** `commit_members()` läuft in einer Transaktion, ein Import ohne Mitglieder wird abgelehnt, geprüft in `tests/test_import.py`. Grund: Der Bestand soll nie unvollständig sein.
 - **Jede neue öffentliche Adresse** gehört in `OEFFENTLICH` in `tests/test_zugriff.py`. Alles andere muss ohne Anmeldung gesperrt sein.
 
 ## Bekannte Punkte

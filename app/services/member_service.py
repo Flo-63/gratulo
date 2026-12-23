@@ -491,7 +491,12 @@ def commit_members(db: Session, rows: list[dict]) -> None:
         rows (list[dict]): A list of dictionaries representing new member data. Each dictionary should include
             keys such as 'email', 'firstname', 'lastname', 'gender', 'group_id', 'group_name', 'member_since',
             and 'birthdate'.
+
+    Raises:
+        ValueError: If rows is empty; the existing members remain unchanged.
     """
+    if not rows:
+        raise ValueError("Der Import enthält keine Mitglieder.")
     try:
         _replace_members(db, rows)
         db.commit()

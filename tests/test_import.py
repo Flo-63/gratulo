@@ -4,7 +4,9 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.core import models
+from app.core.auth import require_admin
 from app.core.database import SessionLocal
+from app.main import app
 from app.services import group_service, member_service
 
 
@@ -62,3 +64,30 @@ def test_fehler_beim_speichern(db, alt):
     assert bestand() == alt
     # Die Sitzung ist danach weiter benutzbar
     assert db.query(models.Member).count() == 2
+
+
+def test_import_ohne_mitglieder_wird_abgelehnt(db, alt):
+    with pytest.raises(ValueError):
+        member_service.commit_members(db, [])
+    assert bestand() == alt
+
+
+@pytest.fixture
+def angemeldet(client):
+    app.dependency_overrides[require_admin] = lambda: None
+    yield client
+    app.dependency_overrides.pop(require_admin)
+
+
+def test_seite_lehnt_import_ohne_mitglieder_ab(angemeldet, alt):
+    antwort = angemeldet.post("/htmx/members/import-commit", data={"sonst": "1"})
+    assert antwort.status_code == 200
+    assert "bleibt unverändert" in antwort.text
+    assert bestand() == alt
+
+
+def test_seite_ersetzt(angemeldet, alt):
+    daten = {f"rows[0][{feld}]": wert for feld, wert in zeile(3).items()}
+    antwort = angemeldet.post("/htmx/members/import-commit", data=daten)
+    assert antwort.status_code == 204
+    assert [m[1] for m in bestand()] == ["p3@example.test"]
