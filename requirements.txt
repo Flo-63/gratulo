@@ -97,7 +97,7 @@ sqlalchemy==2.0.52
     #   sqlalchemy-utils
 sqlalchemy-utils==0.42.1
     # via -r requirements.in
-starlette==1.6.0
+starlette==1.11.2
     # via fastapi
 typing-extensions==4.16.0
     # via
