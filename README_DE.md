@@ -121,8 +121,11 @@ HTTPS_ONLY=false                 # HTTPS erzwingen (Produktionsmodus)
 REDIS_URL=redis://redis:6379/0
 
 # Rate Limiter für Mailversand
-RATE_LIMIT_MAILS = 25       # max. Mails pro Zeitfenster (Google akzeptiert bis zu 50/Minute)
-RATE_LIMIT_WINDOW = 60      # Zeitfenster für Linit (sekunden) 
+MAILER_RATE_LIMIT=40             # max. Mails pro Zeitfenster (Google akzeptiert bis zu 50/Minute)
+MAILER_RATE_WINDOW=60            # Zeitfenster in Sekunden
+MAIL_QUEUE_INTERVAL_SECONDS=120  # so oft wird die Warteschlange abgearbeitet und nach verpassten Läufen gesehen
+SMTP_TIMEOUT_SECONDS=60          # so lange wartet Gratulo auf jede Antwort des Mailservers
+MAIL_MAX_AGE_HOURS=24            # danach gilt eine Mail als nicht zustellbar
 
 # ---------------------------------------------------------------------
 # REST API, Service-Authentifizierung
@@ -203,6 +206,18 @@ Zugriff unter: [http://127.0.0.1:8000](http://127.0.0.1:8000)
 gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker
 ```
 ---
+
+Auch mit mehreren Prozessen läuft jeder Auftrag einmal und jede Mail geht einmal hinaus.
+
+## Wie der Versand mit Störungen umgeht
+
+- **Gratulo stand zur Versandzeit still:** Der Auftrag wird am selben Tag nachgeholt. War der Tag schon vorbei, steht „Nicht gelaufen“ mit den Tagen im Protokoll des Auftrags.
+- **Redis ist nicht erreichbar:** Der ganze Lauf wird wiederholt, sobald Redis wieder da ist, ebenfalls am selben Tag.
+- **Der Mailserver ist gestört:** Die Mails warten. Neue Versuche folgen in wachsenden Abständen bis zu einer Stunde, nach dem Speichern der Mail-Einstellungen sofort. Die Seite der Aufträge zeigt die Störung an.
+- **Eine Mail ist nicht zustellbar:** Lehnt der Mailserver den Empfänger endgültig ab oder gelingt es 24 Stunden lang nicht (`MAIL_MAX_AGE_HOURS`), steht das mit Namen und Grund im Protokoll des Auftrags. Spätere Rückläufer kommen wie bisher nur im Postfach des Absenders an.
+- **Gratulo wird hart abgebrochen:** Wartende Mails bleiben erhalten. Bis es weitergeht, können 15 Minuten vergehen.
+
+Mehrere Installationen an einem Redis brauchen je eine eigene Datenbanknummer am Ende von `REDIS_URL` (`/0`, `/1`, …). Sonst mischen sich ihre Mails.
 
 ## API-Dokumentation
 

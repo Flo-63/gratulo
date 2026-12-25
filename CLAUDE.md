@@ -15,6 +15,8 @@ Jede mit Grund; [Annahme] heißt: Grund erschlossen, von Flo noch nicht bestäti
 - **`scripts/tests.sh` gibt es hier noch nicht.** Tests: `~/.venvs/gratulo/bin/python -m pytest -q`, dazu `scripts/sicherheit.sh`. Mit `TEST_DB_URL` laufen sie gegen eine andere, leere Datenbank (Name mit „test“), auf GitHub gegen SQLite und PostgreSQL. `.env`, Logs und Bilder der Installation fassen sie nicht an.
 - **Kein Alembic im Einsatz:** Tabellen entstehen beim Start mit `create_all`. Schemaänderungen brauchen deshalb zuerst einen Migrationsweg.
 - **SQLite oder PostgreSQL** über `DB_URL`. Beides muss weiter gehen.
+- **Jeder Lauf und jede Mail genau einmal:** Ob ein Auftrag fällig ist, entscheidet nur `run_due()` in `app/services/job_runs.py` anhand der Datenbank; gesendet wird nur über `app/services/mail_queue.py`. Grund: Mehrere Prozesse, Neustarts und Ausfälle dürfen Mails weder verdoppeln noch verlieren. Geprüft in `tests/test_faelligkeit.py` und `tests/test_warteschlange.py`.
+- **E-Mail-Adressen dürfen mehrfach vorkommen** (Flo 25.12.2026). Grund: Familien teilen sich ein Postfach.
 - **Rate-Limit lässt bei Redis-Ausfall durch.** Grund: Anmelden soll möglich bleiben.
 - **Rate-Limits nur über `rate_limit()` aus `app/core/rate_limit.py`**, nie direkt über `RateLimiter`. Grund: ein einheitlicher, getesteter Zählweg. `tests/test_begrenzung.py` prüft jede begrenzte Adresse; neue kommen dort dazu.
 - **Der Import „ersetzen“ speichert alles oder nichts:** `commit_members()` läuft in einer Transaktion, ein Import ohne Mitglieder wird abgelehnt, geprüft in `tests/test_import.py`. Grund: Der Bestand soll nie unvollständig sein.

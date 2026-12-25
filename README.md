@@ -147,11 +147,11 @@ HTTPS_ONLY=false                 # Enforce HTTPS cookies in production
 REDIS_URL=redis://redis:6379/0
 
 # Rate Limiter for mail send
-RATE_LIMIT_MAILS = 25       # max. Mails per window (Google accepts up to 50/minute)
-RATE_LIMIT_WINDOW = 60      # Window (seconds) for rate limit
-
-# Frequency for running mail processing queue
-MAIL_QUEUE_INTERVAL_SECONDS = 120
+MAILER_RATE_LIMIT=40             # max. mails per window (Google accepts up to 50/minute)
+MAILER_RATE_WINDOW=60            # window in seconds
+MAIL_QUEUE_INTERVAL_SECONDS=120  # how often the queue is processed and missed runs are looked for
+SMTP_TIMEOUT_SECONDS=60          # how long to wait for each reply of the mail server
+MAIL_MAX_AGE_HOURS=24            # after that a mail counts as undeliverable
 
 
 # ---------------------------------------------------------------------
@@ -235,6 +235,18 @@ gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker
 ```
 
 ---
+
+With several processes, too, every job runs once and every mail goes out once.
+
+## How sending copes with failures
+
+- **Gratulo was down at the planned time:** the job is caught up on the same day. If the day is over, the job log lists the missed days.
+- **Redis is unreachable:** the whole run is repeated once Redis is back, also on the same day.
+- **The mail server fails:** mails wait. New attempts follow at growing intervals of up to one hour, or at once after saving the mail settings. The jobs page shows the failure.
+- **A mail is undeliverable:** if the server refuses the recipient for good, or no attempt succeeds for 24 hours (`MAIL_MAX_AGE_HOURS`), the job log names recipient and reason. Later bounces still only reach the sender's mailbox.
+- **Gratulo gets killed:** waiting mails are kept. It can take 15 minutes until sending continues.
+
+Several installations sharing one Redis each need their own database number at the end of `REDIS_URL` (`/0`, `/1`, …). Otherwise their mails get mixed up.
 
 ## API Overview
 
