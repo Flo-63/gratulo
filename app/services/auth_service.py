@@ -13,6 +13,7 @@ from typing import Tuple
 
 from fastapi import HTTPException, status
 import jwt
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 import pyotp
@@ -106,7 +107,7 @@ def verify_login(db: Session, email: str, password: str) -> Tuple[bool, str | No
     username = email.strip().lower()
     db_user = (
         db.query(AdminUser)
-        .filter(AdminUser.username == username, AdminUser.is_active == True)  # noqa: E712
+        .filter(func.lower(AdminUser.username) == username, AdminUser.is_active == True)  # noqa: E712
         .first()
     )
     if not db_user:

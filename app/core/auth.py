@@ -9,6 +9,7 @@ Purpose   : Provides authentication and admin access control for Gratulo.
 """
 
 from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.models import AdminUser
@@ -80,7 +81,7 @@ def require_admin(
     # Suche Benutzer in der Datenbank
     db_user = (
         db.query(AdminUser)
-        .filter(AdminUser.username == user.get("username").lower())
+        .filter(func.lower(AdminUser.username) == user.get("username").lower())
         .first()
     )
     username = user.get("username", "").lower()

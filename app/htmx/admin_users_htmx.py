@@ -14,6 +14,7 @@ Purpose   : This module provides endpoints and functionality for managing admin 
 
 
 from fastapi import APIRouter, Depends, Request, Form, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from starlette.responses import HTMLResponse
 from datetime import datetime
@@ -170,19 +171,26 @@ def save_admin_user(
     Raises:
         HTTPException: If the provided user_id does not correspond to an existing admin user in the database.
     """
+    # Die Anmeldung vergleicht in Kleinbuchstaben
+    username = username.strip().lower()
+    if db.query(AdminUser).filter(func.lower(AdminUser.username) == username, AdminUser.id != (user_id or 0)).first():
+        raise HTTPException(status_code=400, detail=f"Der Benutzername '{username}' ist bereits vergeben")
+
     if user_id:
         user = db.query(AdminUser).get(user_id)
         if not user:
             raise HTTPException(status_code=404, detail="Admin user not found")
-        user.username = username.strip()
+        user.username = username
         if password:
             user.password_hash = bcrypt.hash(password)
         user.is_active = is_active
         user.is_2fa_enabled = is_2fa_enabled
+        if not is_2fa_enabled:
+            user.totp_secret = None
         user.last_login_at = user.last_login_at  # no change here
     else:
         user = AdminUser(
-            username=username.strip(),
+            username=username,
             password_hash=bcrypt.hash(password) if password else "",
             is_active=is_active,
             is_2fa_enabled=is_2fa_enabled,

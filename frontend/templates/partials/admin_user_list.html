@@ -59,7 +59,7 @@ Purpose   : Admin-Benutzerliste mit einheitlichen Buttons wie Member-Editor
 
             <!-- Löschen -->
             <button
-              hx-delete="/mailer-config/admin-users/{{ user.id }}/delete"
+              hx-delete="/mailer-config/admin-users/{{ user.id }}"
               hx-confirm="Benutzer '{{ user.username }}' wirklich löschen?"
               hx-target="#admin-users-section"
               hx-swap="innerHTML"

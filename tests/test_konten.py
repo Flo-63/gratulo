@@ -1,5 +1,6 @@
 """Rechte nach der Anmeldung, Administratoren verwalten und Anmeldung über Google."""
 
+import re
 from urllib.parse import parse_qs, urlparse
 
 import pyotp
@@ -186,3 +187,40 @@ def test_google_nur_mit_eigenem_state(google, browser):
 
 def test_google_nicht_eingerichtet(browser):
     assert browser.get("/oauth/start").status_code == 400
+
+
+def test_grossbuchstaben_im_namen(browser, admin, angemeldet, db):
+    admin("Chef@Example.com")
+    assert anmelden(browser, "chef@example.com").headers["location"] == "/"
+    angemeldet.post(f"{ADMINS}/save", data={"username": "Neu@Example.com", "password": PASSWORT, "is_active": "true"})
+    assert db.query(models.AdminUser).filter_by(username="neu@example.com").count() == 1
+
+
+def test_grossbuchstaben_mit_rechten(browser, admin):
+    admin("Chef@Example.com")
+    anmelden(browser, "CHEF@example.com")
+    assert browser.get("/members").status_code == 200
+
+
+def test_name_nur_einmal(angemeldet, admin, db):
+    admin()
+    antwort = angemeldet.post(f"{ADMINS}/save", data={"username": "ADMIN@example.com", "password": PASSWORT})
+    assert antwort.status_code == 400 and "vergeben" in antwort.json()["detail"]
+    assert db.query(models.AdminUser).count() == 1
+
+
+def test_loeschknopf_trifft_die_richtige_adresse(angemeldet, admin, db):
+    admin()
+    [ziel] = re.findall(r'hx-delete="([^"]+)"', angemeldet.get(ADMINS).text)
+    assert angemeldet.delete(ziel).status_code == 200
+    assert db.query(models.AdminUser).count() == 0
+
+
+def test_abgewaehlter_faktor_vergisst_das_geheimnis(angemeldet, admin, db):
+    """So steht es im Formular; beim nächsten Einschalten gibt es einen neuen QR-Code."""
+    user = admin(is_2fa_enabled=True, totp_secret=pyotp.random_base32())
+    daten = {"user_id": user.id, "username": user.username, "is_active": "true"}
+    angemeldet.post(f"{ADMINS}/save", data=daten)
+    db.refresh(user)
+    assert not user.is_2fa_enabled and user.totp_secret is None
+    assert "data:image/png" in angemeldet.post(f"{ADMINS}/save", data={**daten, "is_2fa_enabled": "true"}).text
