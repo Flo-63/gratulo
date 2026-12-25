@@ -305,7 +305,7 @@ def save_member(
 ):
     """
     Saves or updates a member in the database. This function validates the provided
-    data, ensuring the group exists, the email is unique, and the dates are valid.
+    data, ensuring the group exists and the dates are valid.
     If the member `id` is provided, the function updates the existing member. If no
     `id` is given, a new member is created. The function commits the changes to the
     database, refreshing the member's state afterward.
@@ -316,7 +316,7 @@ def save_member(
         firstname (str): The first name of the member.
         lastname (str): The last name of the member.
         gender (str): The gender of the member.
-        email (str): The email address of the member, which must be unique.
+        email (str): The email address of the member. Families may share one.
         birthdate (str | date | None): The birthdate of the member.
         member_since (str | date | None): The date the member joined.
         group_id (int): The ID of the group to which the member belongs.
@@ -325,14 +325,13 @@ def save_member(
         models.Member: The saved or updated member instance.
 
     Raises:
-        HTTPException: If the group is not found, the email is not unique, the
+        HTTPException: If the group is not found, the
         input dates are invalid, the member does not exist for the given ID, or
         there is a database error.
     """
     try:
         # ... (alle bisherigen Prüfungen & Konvertierungen bleiben)
         group = validate_group(db, group_id)
-        validate_unique_email(db, email, id)
         validate_birth_and_membership_dates(birthdate, member_since)
 
         if id:
@@ -380,38 +379,41 @@ def sync_members(db: Session, rows: list[dict]) -> dict:
     Returns:
         dict: Summary with 'deleted', 'new', and 'existing' member lists
     """
-    # Get all emails from CSV
-    csv_emails = {row["email"].lower() for row in rows if row.get("email")}
+    # Families may share one address, so the address alone does not identify a member
+    rows = list({_person(r["email"], r["firstname"], r["lastname"], r["birthdate"]): r for r in rows}.values())
 
     # Get all active members from DB
     db_members = db.query(models.Member).filter(models.Member.is_deleted == False).all()
-    db_emails = {m.email.lower(): m for m in db_members}
-
-    # Find members to delete (in DB but not in CSV)
-    to_delete = []
-    for email, member in db_emails.items():
-        if email not in csv_emails:
-            to_delete.append(member)
-
-    # Find new members (in CSV but not in DB)
-    to_add = []
-    for row in rows:
-        email = row["email"].lower()
-        if email not in db_emails:
-            to_add.append(row)
-
-    # Find existing members (in both)
+    open_members = [
+        (m, _person(m.email, m.firstname, m.lastname, m.birthdate.strftime("%d.%m.%Y") if m.birthdate else ""))
+        for m in db_members
+    ]
+    open_rows = [(r, _person(r["email"], r["firstname"], r["lastname"], r["birthdate"])) for r in rows]
     existing = []
-    for row in rows:
-        email = row["email"].lower()
-        if email in db_emails:
-            existing.append(row)
+
+    # Same address and, from strict to loose: same person, same first name, same birthday.
+    # A changed last name or a corrected birthday thus keeps the member.
+    for fields in ((0, 1, 2, 3), (0, 1, 3), (0, 1), (0, 3)):
+        rest = []
+        for row, person in open_rows:
+            match = next((m for m in open_members if all(m[1][i] == person[i] for i in fields)), None)
+            if match:
+                open_members.remove(match)
+                existing.append(row)
+            else:
+                rest.append((row, person))
+        open_rows = rest
 
     return {
-        "to_delete": to_delete,
-        "to_add": to_add,
+        "to_delete": [member for member, _ in open_members],
+        "to_add": [row for row, _ in open_rows],
         "existing": existing,
     }
+
+
+def _person(email: str, firstname: str, lastname: str, birthdate: str) -> tuple[str, ...]:
+    """Returns the comparable form of address, first name, last name and birthday (DD.MM.YYYY)."""
+    return tuple((value or "").strip().casefold() for value in (email, firstname, lastname, birthdate))
 
 
 def commit_sync(db: Session, to_delete: list[models.Member], to_add: list[dict]) -> None:
@@ -803,23 +805,6 @@ def search_members(db: Session, query: str, include_deleted: bool = False):
     ]
 
 
-def get_member_by_email(db: Session, email: str):
-    """
-    Fetches a single member from the database using their email address.
-
-    This function queries the database to retrieve a member record that matches
-    the provided email address. It returns the first result or `None` if no record
-    is found.
-
-    Args:
-        db (Session): Database session object used to interact with the database.
-        email (str): Email address of the member to retrieve.
-
-    Returns:
-        models.Member | None: The member object if found; otherwise, None.
-    """
-    return db.query(models.Member).filter(models.Member.email == email).first()
-
 def validate_group(db: Session, group_id: int | None) -> models.Group:
     """
     Validates the provided group ID and retrieves a corresponding group object. If the group ID
@@ -844,34 +829,6 @@ def validate_group(db: Session, group_id: int | None) -> models.Group:
     if not group:
         raise HTTPException(status_code=400, detail="Keine gültige Gruppe gefunden.")
     return group
-
-def validate_unique_email(db: Session, email: str, member_id: int | None = None):
-    """
-    Validates the uniqueness of an email address within the database. Ensures that the email
-    is not already associated with an existing member. If a member ID is provided, the query
-    excludes that member to support email updates for the specified member.
-
-    Args:
-        db (Session): Database session used to perform queries.
-        email (str): Email address to validate for uniqueness.
-        member_id (int | None, optional): ID of the member to exclude from the uniqueness
-            check. Defaults to None.
-
-    Raises:
-        HTTPException: Raised if the email address is already associated with another
-            member in the database.
-
-    Returns:
-        bool: True if the email address is unique and not associated with another
-            member.
-    """
-    query = db.query(models.Member).filter(models.Member.email == email)
-    if member_id:
-        query = query.filter(models.Member.id != member_id)
-    existing = query.first()
-    if existing:
-        raise HTTPException(status_code=400, detail="E-Mail-Adresse bereits vergeben.")
-    return True
 
 def validate_birth_and_membership_dates(
         birthdate: str | date | None,

@@ -259,6 +259,51 @@ def test_abgleich_teilt_auf(db, mitglied):
     assert [r["email"] for r in ergebnis["existing"]] == ["da@example.com"]
 
 
+def abgleich(db, *rows):
+    ergebnis = member_service.sync_members(db, member_service.validate_rows(list(rows), db))
+    return {
+        "weg": sorted(m.firstname for m in ergebnis["to_delete"]),
+        "neu": sorted(r["firstname"] for r in ergebnis["to_add"]),
+        "da": sorted(r["firstname"] for r in ergebnis["existing"]),
+    }
+
+
+def familie(name, geburtstag, **felder):
+    return zeile(email="familie@example.com", firstname=name, birthdate=geburtstag, **felder)
+
+
+def test_abgleich_mit_gemeinsamer_adresse(db, mitglied):
+    for name, jahr in (("Mia", 1985), ("Tom", 1983), ("Lea", 2012)):
+        mitglied(name, email="familie@example.com", birthdate=date(jahr, 3, 10))
+    mia, tom, lea = familie("Mia", "10.03.1985"), familie("Tom", "10.03.1983"), familie("Lea", "10.03.2012")
+    assert abgleich(db, lea, tom, mia) == {"weg": [], "neu": [], "da": ["Lea", "Mia", "Tom"]}
+    # Tom tritt aus, Ben kommt dazu
+    ben = familie("Ben", "01.02.2015")
+    assert abgleich(db, mia, lea, ben) == {"weg": ["Tom"], "neu": ["Ben"], "da": ["Lea", "Mia"]}
+
+
+def test_abgleich_erkennt_geaenderte_angaben(db, mitglied):
+    mitglied("Mia", email="familie@example.com", birthdate=date(1985, 3, 10))
+    mitglied("Tom", email="familie@example.com", birthdate=date(1983, 3, 10))
+    rows = familie("mia", "10.03.1985", lastname="Neuername"), familie("Thomas", "10.03.1983")
+    assert abgleich(db, *rows) == {"weg": [], "neu": [], "da": ["Thomas", "mia"]}
+    assert abgleich(db, familie("Mia", "11.03.1985"), rows[1])["neu"] == []
+
+
+def test_abgleich_zwillinge_und_doppelte_zeilen(db, mitglied):
+    mitglied("Ida", email="familie@example.com", birthdate=date(2012, 3, 10))
+    ida, ole = familie("Ida", "10.03.2012"), familie("Ole", "10.03.2012")
+    assert abgleich(db, ole, ida, dict(ida), dict(ole)) == {"weg": [], "neu": ["Ole"], "da": ["Ida"]}
+
+
+def test_gemeinsame_adresse_im_formular(angemeldet, db, mitglied):
+    mitglied("Mia", email="familie@example.com")
+    daten = {"firstname": "Tom", "lastname": "Beispiel", "gender": "m", "email": "familie@example.com",
+             "birthdate": "1983-03-10"}  # fmt: skip
+    assert angemeldet.post("/htmx/members/", data=daten).status_code == 204
+    assert bestand(db) == ["Mia", "Tom"]
+
+
 def test_abgleich_uebernehmen(angemeldet, db, mitglied):
     mitglied("Da")
     weg = mitglied("Fehlt")
