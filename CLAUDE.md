@@ -12,7 +12,7 @@ Jede mit Grund; [Annahme] heißt: Grund erschlossen, von Flo noch nicht bestäti
 - **Die Oberfläche bleibt, wie sie ist** (Flo 21.12.2026): HTMX, Alpine und Tailwind; Umbauten nur auf Auftrag. Grund: Die App läuft und wird benutzt.
 - **Öffentliches Repo, Hauptbranch `master`.** Keine Zugangsdaten, keine echten Personen, keine Angaben zu Installationen und keine offenen Schwachstellen, auch nicht in Tests und Commit-Nachrichten. Offene Punkte zur Sicherheit stehen nur lokal in `BACKLOG.md` (nicht versioniert).
 - **`requirements.in` statt `uv.lock`.** `requirements.txt` wird daraus erzeugt (Befehl im Kopf der Datei). Grund: Bestand; die Umstellung hat keinen Nutzen für die Anwender [Annahme].
-- **`scripts/tests.sh` gibt es hier noch nicht.** Tests: `~/.venvs/gratulo/bin/python -m pytest -q`, dazu `scripts/sicherheit.sh`.
+- **`scripts/tests.sh` gibt es hier noch nicht.** Tests: `~/.venvs/gratulo/bin/python -m pytest -q`, dazu `scripts/sicherheit.sh`. Mit `TEST_DB_URL` laufen sie gegen eine andere, leere Datenbank (Name mit „test“), auf GitHub gegen SQLite und PostgreSQL. `.env`, Logs und Bilder der Installation fassen sie nicht an.
 - **Kein Alembic im Einsatz:** Tabellen entstehen beim Start mit `create_all`. Schemaänderungen brauchen deshalb zuerst einen Migrationsweg.
 - **SQLite oder PostgreSQL** über `DB_URL`. Beides muss weiter gehen.
 - **Rate-Limit lässt bei Redis-Ausfall durch.** Grund: Anmelden soll möglich bleiben.

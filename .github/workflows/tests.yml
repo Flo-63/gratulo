@@ -12,6 +12,14 @@ jobs:
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: gratulo_test
+          POSTGRES_HOST_AUTH_METHOD: trust  # Wegwerf-Datenbank, nur in diesem Lauf erreichbar
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.0
@@ -21,5 +29,9 @@ jobs:
         run: |
           uv venv
           uv pip install -r requirements.txt -r requirements-dev.txt
-      - name: pytest
+      - name: pytest mit SQLite
+        run: uv run --no-project pytest -q
+      - name: pytest mit PostgreSQL
+        env:
+          TEST_DB_URL: postgresql+psycopg2://postgres@localhost:5432/gratulo_test
         run: uv run --no-project pytest -q
