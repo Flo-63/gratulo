@@ -15,8 +15,9 @@ Purpose   : This module provides services related to mailer operations.
 # app/services/mailer_service.py
 import logging
 import time
+from calendar import isleap
 from datetime import date, datetime, timezone
-from sqlalchemy import extract
+from sqlalchemy import and_, extract, or_
 from sqlalchemy.orm import Session
 
 from app.core import models
@@ -24,7 +25,7 @@ from app.core.models import MailerConfig, MailerJobLog
 from app.services.mail_queue import enqueue_mail
 from app.helpers.placeholders import resolve_placeholders
 from app.helpers.security_helper import anonymize, mask_email
-from app.core.constants import is_round_birthday, is_round_entry, LABELS, SYSTEM_GROUP_ID_ALL
+from app.core.constants import is_round_birthday, is_round_entry, LABELS, LOCAL_TZ, SYSTEM_GROUP_ID_ALL
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ def execute_job_by_id(job_id: int, logical: date | None = None):
 
     db = SessionLocal()
     try:
-        logical = logical or date.today()
+        logical = logical or datetime.now(LOCAL_TZ).date()
         logger.debug(f"▶️ Starte Mailer-Job {job_id} für {logical.isoformat()}")
         run_mailer_job(db, job_id, logical)
         logger.debug(f"✅ Mailer-Job {job_id} beendet")
@@ -380,10 +381,13 @@ def _resolve_recipients(db: Session, job: models.MailerJob, logical: date):
     def apply_selection(query):
         """Filtert Query nach label_type (ANNIVERSARY oder EVENT)."""
         if label_type == "ANNIVERSARY":
+            days = [(logical.month, logical.day)]
+            # Ohne Schalttag im Jahr ist der 1. März auch für den 29. Februar zuständig
+            if days == [(3, 1)] and not isleap(logical.year):
+                days.append((2, 29))
             return query.filter(
                 field.isnot(None),
-                extract("month", field) == logical.month,
-                extract("day", field) == logical.day,
+                or_(*(and_(extract("month", field) == m, extract("day", field) == d) for m, d in days)),
             ).all()
 
         elif label_type == "EVENT":

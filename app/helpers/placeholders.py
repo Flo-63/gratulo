@@ -14,7 +14,7 @@ Purpose   : Resolves dynamic placeholders in email templates based on member dat
 """
 
 from datetime import datetime
-from app.core.constants import LABELS
+from app.core.constants import LABELS, LOCAL_TZ
 
 
 def resolve_placeholders(template_html: str, member, **extra) -> str:
@@ -35,6 +35,7 @@ def resolve_placeholders(template_html: str, member, **extra) -> str:
     """
 
     html = template_html or ""
+    today = datetime.now(LOCAL_TZ)
     mapping = {}
 
     # --------------------------------------------------------------------
@@ -78,8 +79,8 @@ def resolve_placeholders(template_html: str, member, **extra) -> str:
         birthdate = member.birthdate.strftime("%d.%m.%Y")
         mapping["Geburtstag"] = birthdate
         mapping["geburtstag"] = birthdate
-        years = datetime.now().year - member.birthdate.year - (
-            (datetime.now().month, datetime.now().day) < (member.birthdate.month, member.birthdate.day)
+        years = today.year - member.birthdate.year - (
+            (today.month, today.day) < (member.birthdate.month, member.birthdate.day)
         )
         mapping["Geburtstagsnummer"] = str(years)
         mapping["geburtstagsnummer"] = str(years)
@@ -88,8 +89,8 @@ def resolve_placeholders(template_html: str, member, **extra) -> str:
         entry_date = member.member_since.strftime("%d.%m.%Y")
         mapping["Eintritt"] = entry_date
         mapping["eintritt"] = entry_date
-        years = datetime.now().year - member.member_since.year - (
-            (datetime.now().month, datetime.now().day) < (member.member_since.month, member.member_since.day)
+        years = today.year - member.member_since.year - (
+            (today.month, today.day) < (member.member_since.month, member.member_since.day)
         )
         mapping["Eintrittsnummer"] = str(years)
         mapping["eintrittsnummer"] = str(years)
@@ -116,8 +117,8 @@ def resolve_placeholders(template_html: str, member, **extra) -> str:
 
         # Add numeric form (e.g. ServicebeginnNummer)
         if label_type == "ANNIVERSARY":
-            years = datetime.now().year - value.year - (
-                (datetime.now().month, datetime.now().day) < (value.month, value.day)
+            years = today.year - value.year - (
+                (today.month, today.day) < (value.month, value.day)
             )
             mapping[f"{label}Nummer"] = str(years)
             mapping[f"{label.lower()}nummer"] = str(years)

@@ -24,9 +24,12 @@ from app.services.mailer_service import execute_job_by_id
 from app.core import models
 
 from app.services.mail_queue import process_mail_queue
-from app.core.constants import MAIL_QUEUE_INTERVAL_SECONDS
+from app.core.constants import LOCAL_TZ, MAIL_QUEUE_INTERVAL_SECONDS
 
 logger = logging.getLogger(__name__)
+# Cron zählt die Wochentage ab Sonntag, APScheduler ab Montag. Namen sind eindeutig.
+WEEKDAY_NAMES = dict(zip("0123456", ("sun", "mon", "tue", "wed", "thu", "fri", "sat"), strict=True))
+
 _scheduler: Optional[BackgroundScheduler] = None
 
 def _get_scheduler() -> BackgroundScheduler:
@@ -42,7 +45,7 @@ def _get_scheduler() -> BackgroundScheduler:
     """
     global _scheduler
     if _scheduler is None:
-        _scheduler = BackgroundScheduler()
+        _scheduler = BackgroundScheduler(timezone=LOCAL_TZ)
         _scheduler.add_listener(_on_job_event, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
     return _scheduler
 
@@ -174,7 +177,7 @@ def register_job(job: models.MailerJob) -> None:
                 hour=hour,
                 day=day,
                 month=month,
-                day_of_week=weekday,
+                day_of_week=WEEKDAY_NAMES.get(weekday, weekday),
             )
             logger.info(f"✅ [Scheduler] Job {job.id} ({job.name}) registriert (Cron: {job.cron})")
         except Exception as e:

@@ -1,6 +1,6 @@
 """Ein Auftrag läuft: Empfänger, Vorlage, Betreff und Protokoll."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -132,3 +132,34 @@ def test_vom_auftrag_bis_zum_mailserver(db, auftrag, mitglied, redis, monkeypatc
     assert gesendet == [] and redis.llen(mail_queue.MAIL_QUEUE_KEY) == 1
     mail_queue.process_mail_queue()
     assert gesendet == ["alex@example.com"]
+
+
+@pytest.mark.parametrize(("tag", "erwartet"), [
+    (date(2027, 2, 28), []), (date(2027, 3, 1), ["schalttag", "maerz"]),
+    (date(2028, 2, 29), ["schalttag"]), (date(2028, 3, 1), ["maerz"]),
+])  # fmt: skip
+def test_am_29_februar_geboren(db, auftrag, mitglied, mails, tag, erwartet):
+    """In Jahren ohne Schalttag kommt die Mail am 1. März."""
+    vorlage = models.Template(name="Jahre", content_html="{{years}}")
+    db.add(vorlage)
+    db.commit()
+    mitglied("Schalttag", birthdate=date(1988, 2, 29))
+    mitglied("Maerz", birthdate=date(1988, 3, 1))
+    mailer_service.run_mailer_job(db, auftrag(template_id=vorlage.id).id, tag)
+    assert sorted(m["to_address"] for m in mails) == sorted(f"{n}@example.com" for n in erwartet)
+    assert {m["body"] for m in mails} <= {str(tag.year - 1988)}
+
+
+def test_heute_gilt_in_deutschland(db, auftrag, mitglied, mails, monkeypatch):
+    """Um 23:30 Uhr UTC ist hier schon der nächste Tag."""
+
+    class Uhr(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            jetzt = datetime(2027, 3, 9, 23, 30, tzinfo=UTC)
+            return jetzt.astimezone(tz) if tz else jetzt.replace(tzinfo=None)
+
+    monkeypatch.setattr(mailer_service, "datetime", Uhr)
+    mitglied()
+    mailer_service.execute_job_by_id(auftrag().id)
+    assert [m["to_address"] for m in mails] == ["alex@example.com"]
