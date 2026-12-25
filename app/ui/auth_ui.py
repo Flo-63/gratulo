@@ -23,6 +23,7 @@ from app.core.rate_limit import pending_2fa_identifier, rate_limit
 
 from fastapi import Form
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.core.deps import jinja_templates, context
 from app.core.database import get_db
@@ -115,16 +116,23 @@ async def login_submit(
     success, error = verify_login(db, email, password)
 
     if success:
-        # Benutzer aus DB laden
-        db_user = db.query(AdminUser).filter(AdminUser.username == email).first()
+        user = make_user(email, is_admin=True)
 
-        # Wenn 2FA aktiv → Zwischenstufe
-        if db_user and db_user.is_2fa_enabled:
+        # Wenn 2FA aktiv → Zwischenstufe; Vergleich ohne Groß- und Kleinschreibung wie in verify_login
+        db_user = (
+            db.query(AdminUser)
+            .filter(
+                func.lower(AdminUser.username) == user["username"],
+                AdminUser.is_2fa_enabled == True,  # noqa: E712
+            )
+            .first()
+        )
+        if db_user:
             request.session["pending_2fa_user"] = db_user.username
             return RedirectResponse("/2fa-verify", status_code=303)
 
         # sonst normaler Login
-        request.session["user"] = make_user(email, is_admin=True)
+        request.session["user"] = user
         return RedirectResponse("/", status_code=303)
 
     # Fehlerfall -> Fehlermeldung an Template
