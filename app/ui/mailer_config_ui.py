@@ -24,6 +24,7 @@ from app.core.models import MailerConfig
 from app.core.deps import jinja_templates, context
 from app.core.auth import require_admin
 from app.helpers.security_helper import set_password
+from app.services.mail_queue import end_pause
 mailer_config_ui_router = APIRouter(include_in_schema=False,  dependencies=[Depends(require_admin)])
 
 
@@ -171,6 +172,7 @@ def mailer_config_save(
 
     db.add(config)
     db.commit()
+    end_pause()
 
     return RedirectResponse(url="/admin", status_code=303)
 

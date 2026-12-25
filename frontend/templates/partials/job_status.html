@@ -27,7 +27,9 @@
     <!-- Mail-Queue -->
     <div>
       <span class="block text-gray-500">Mail-Queue</span>
-      {% if queued > 0 %}
+      {% if status.error %}
+        <span class="text-red-600 font-semibold">nicht erreichbar</span>
+      {% elif queued > 0 %}
         <span class="text-amber-700 font-semibold">{{ queued }} ausstehend</span>
       {% else %}
         <span class="text-green-700 font-semibold">leer</span>
@@ -37,7 +39,9 @@
     <!-- Worker -->
     <div>
       <span class="block text-gray-500">Worker</span>
-      {% if queued > 0 %}
+      {% if status.paused_until_local %}
+        <span class="text-red-600 font-semibold" title="{{ status.last_error }}">Mailserver gestört, neuer Versuch ab {{ status.paused_until_local }} Uhr</span>
+      {% elif queued > 0 %}
         <span class="text-gray-800 font-semibold">aktiv</span>
       {% else %}
         <span class="text-gray-500 font-semibold">wartet</span>

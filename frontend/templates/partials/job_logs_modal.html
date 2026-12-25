@@ -30,15 +30,23 @@ Purpose   : Dynamic pop-up to show job logs
               <!-- Status + Ergebnis -->
               {% if log.status == 'ok' %}
                 <span class="text-green-600 font-semibold">
-                  ✅ {{ log.mails_sent }} Mails erfolgreich verschickt
+                  ✅ {{ log.mails_sent }} Mails in den Versand gegeben
                 </span>
               {% elif log.status == 'partial_error' %}
                 <span class="text-yellow-600 font-semibold">
-                  ⚠️ Teilweise erfolgreich – {{ log.mails_sent }} gesendet, {{ log.errors_count }} Fehler
+                  ⚠️ Teilweise erfolgreich – {{ log.mails_sent }} in den Versand gegeben, {{ log.errors_count }} Fehler
                 </span>
               {% elif log.status == 'error' %}
                 <span class="text-red-600 font-semibold">
                   ❌ Keine Mails verschickt ({{ log.errors_count }} Fehler)
+                </span>
+              {% elif log.status == 'not_delivered' %}
+                <span class="text-red-600 font-semibold">
+                  ❌ {{ log.errors_count }} Mail{{ 's' if log.errors_count != 1 }} nicht zugestellt
+                </span>
+              {% elif log.status == 'missed' %}
+                <span class="text-yellow-600 font-semibold">
+                  ⚠️ Nicht gelaufen
                 </span>
               {% elif log.status == 'no_recipients' %}
                 <span class="text-gray-600 italic">
@@ -69,7 +77,7 @@ Purpose   : Dynamic pop-up to show job logs
                     (log.status == 'no_config' and log.details == 'Keine Mailer-Konfiguration gefunden') or
                     (log.status == 'job_not_found' and log.details == 'Job nicht gefunden')
                   ) %}
-                <span class="text-gray-700">({{ log.details }})</span>
+                <span class="text-gray-700">({{ details[log.id] }})</span>
               {% endif %}
             </li>
           {% endfor %}

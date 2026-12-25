@@ -51,6 +51,7 @@ def _nur_lokal(self, ziel):
 
 socket.socket.connect = _nur_lokal
 
+import fakeredis  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -105,7 +106,7 @@ def aufraeumen(db):
     db.rollback()
     for (nummer,) in db.query(models.MailerJob.id).all():
         scheduler.unschedule(nummer)
-    for modell in (models.MailerJobLog, models.MailerJob, models.Member, models.AdminUser):
+    for modell in (models.MailerJobLog, models.MailerJobRun, models.MailerJob, models.Member, models.AdminUser):
         db.query(modell).delete()
     db.query(models.Group).filter(models.Group.id.notin_([standard, SYSTEM_GROUP_ID_ALL])).delete()
     db.query(models.Group).filter_by(id=standard).update({"name": "Standard", "is_default": True})
@@ -135,42 +136,11 @@ def mitglied(db, aufraeumen):
     return _mitglied
 
 
-class Redis:
-    """Die wenigen Befehle, die Warteschlange und Protokoll brauchen, im Speicher."""
-
-    def __init__(self):
-        self.listen, self.werte = {}, {}
-
-    def rpush(self, key, wert):
-        self.listen.setdefault(key, []).append(wert)
-
-    def lpush(self, key, wert):
-        self.listen.setdefault(key, []).insert(0, wert)
-
-    def lpop(self, key):
-        return self.listen[key].pop(0) if self.listen.get(key) else None
-
-    def llen(self, key):
-        return len(self.listen.get(key, []))
-
-    def lindex(self, key, i):
-        liste = self.listen.get(key, [])
-        return liste[i] if i < len(liste) else None
-
-    def ltrim(self, key, von, bis):
-        self.listen[key] = self.listen.get(key, [])[von : bis + 1]
-
-    def set(self, key, wert):
-        self.werte[key] = wert
-
-    def get(self, key):
-        return self.werte.get(key)
-
-
 @pytest.fixture
 def redis(monkeypatch):
+    """Redis im Speicher, für Warteschlange, Sperre und Protokoll."""
     from app.services import mail_queue
 
-    r = Redis()
+    r = fakeredis.FakeRedis(decode_responses=True)
     monkeypatch.setattr(mail_queue, "redis_client", r)
     return r

@@ -13,6 +13,7 @@ Purpose   : This module provides HTMX endpoints for managing jobs.
 """
 
 
+import re
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
@@ -268,10 +269,20 @@ def job_logs(job_id: int, request: Request, db: Session = Depends(get_db)):
         if log.executed_at and log.executed_at.tzinfo is None:
             log.executed_at = log.executed_at.replace(tzinfo=timezone.utc).astimezone(LOCAL_TZ)
 
+    # Gespeichert sind nur Nummern, die Namen liegen verschlüsselt bei den Mitgliedern
+    def member_name(match: re.Match) -> str:
+        member = db.get(models.Member, int(match[1]))
+        return f"{member.firstname} {member.lastname}" if member else f"gelöschtes Mitglied {match[0]}"
+
+    details = {
+        log.id: re.sub(r"#(\d+)", member_name, log.details or "") if log.status == "not_delivered" else log.details
+        for log in logs
+    }
+
     return jinja_templates.TemplateResponse(
         request=request,
         name="partials/job_logs_modal.html",
-        context={"job": job, "logs": logs}
+        context={"job": job, "logs": logs, "details": details}
     )
 
 @jobs_htmx_router.delete("/{job_id}/logs", response_class=HTMLResponse)
@@ -370,6 +381,10 @@ def job_status(request: Request, db: Session = Depends(get_db)):
             status["last_sent_local"] = "-"
     else:
         status["last_sent_local"] = "-"
+
+    if status.get("paused_until"):
+        until = datetime.fromisoformat(status["paused_until"]).replace(tzinfo=timezone.utc)
+        status["paused_until_local"] = until.astimezone(LOCAL_TZ).strftime("%H:%M")
 
     # Scheduler-Status
     job = scheduler.get_job("mail_queue_worker")

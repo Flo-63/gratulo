@@ -13,6 +13,7 @@ Purpose   : This is the main entry point for the Gratulo application.
 """
 
 
+import asyncio
 import os
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
@@ -20,13 +21,14 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 import redis.asyncio as redis
 from fastapi_limiter import FastAPILimiter
+from sqlalchemy.exc import DBAPIError
 
 import logging
 
 from app.htmx import members_htmx, templates_htmx, jobs_htmx, admin_users_htmx
 from app.ui import main_ui, members_ui, templates_ui, jobs_ui, mailer_config_ui, auth_ui, legal_ui
 from app.api import members_api, groups_api, auth_api, docs_api
-from app.services.scheduler import start_scheduler
+from app.services.scheduler import start_scheduler, stop_scheduler
 from app.core.database import engine, Base, ensure_database_exists, ensure_default_data
 from app.core.deps import STATIC_DIR, UPLOADS_DIR
 from app.core.constants import ENABLE_REST_API, LABELS, LABELS_DISPLAY
@@ -140,7 +142,10 @@ async def startup_event():
 
     # Tabellen erzeugen
     ensure_database_exists()
-    Base.metadata.create_all(bind=engine)
+    try:
+        Base.metadata.create_all(bind=engine)
+    except DBAPIError:  # ein zweiter Prozess legt gerade dieselben Tabellen an
+        Base.metadata.create_all(bind=engine)
 
     from app.core.database import SessionLocal
     with SessionLocal() as db:
@@ -182,5 +187,6 @@ async def shutdown_event():
     Raises:
         Any exceptions raised by FastAPILimiter.close().
     """
+    await asyncio.to_thread(stop_scheduler)
     if FastAPILimiter.redis:  # never initialised when Redis was unreachable at startup
         await FastAPILimiter.close()

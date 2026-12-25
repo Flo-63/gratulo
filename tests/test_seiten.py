@@ -7,6 +7,7 @@ from PIL import Image
 
 from app.core import models
 from app.htmx import templates_htmx
+from app.services.mail_queue import PAUSE_KEY
 
 pytestmark = pytest.mark.usefixtures("aufraeumen")
 
@@ -100,14 +101,16 @@ EINSTELLUNGEN = {"smtp_host": "mail.example.com", "smtp_port": "465", "smtp_user
                  "smtp_password": "", "from_address": "verein@example.com", "auth_method": "email"}  # fmt: skip
 
 
-def test_einstellungen_speichern(angemeldet, db):
+def test_einstellungen_speichern(angemeldet, db, redis):
     assert angemeldet.post("/mailer-config", data=EINSTELLUNGEN).headers["location"] == "/admin"
     c = db.query(models.MailerConfig).one()
     assert (c.smtp_host, c.smtp_port, c.use_tls) == ("mail.example.com", 465, False)
     assert c.from_address == "verein@example.com"
     # Ein leeres Feld lässt das Passwort stehen, und die Seite zeigt es nicht
     assert c.smtp_password == "dummy"
+    redis.set(PAUSE_KEY, "{}")
     angemeldet.post("/mailer-config", data={**EINSTELLUNGEN, "smtp_password": "nur-fuer-tests"})
+    assert not redis.exists(PAUSE_KEY)  # neue Zugangsdaten werden sofort versucht
     db.refresh(c)
     assert c.smtp_password == "nur-fuer-tests"
     assert "nur-fuer-tests" not in angemeldet.get("/mailer-config").text

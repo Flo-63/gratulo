@@ -14,21 +14,19 @@ Purpose   : This module provides functionality for scheduling and executing jobs
 
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.events import EVENT_JOB_EXECUTED, EVENT_JOB_ERROR
 
-from app.services.mailer_service import execute_job_by_id
+from app.services import mail_queue
+from app.services.job_runs import build_trigger, run_all_due, run_due
 from app.core import models
 
-from app.services.mail_queue import process_mail_queue
 from app.core.constants import LOCAL_TZ, MAIL_QUEUE_INTERVAL_SECONDS
 
 logger = logging.getLogger(__name__)
-# Cron zählt die Wochentage ab Sonntag, APScheduler ab Montag. Namen sind eindeutig.
-WEEKDAY_NAMES = dict(zip("0123456", ("sun", "mon", "tue", "wed", "thu", "fri", "sat"), strict=True))
 
 _scheduler: Optional[BackgroundScheduler] = None
 
@@ -45,7 +43,11 @@ def _get_scheduler() -> BackgroundScheduler:
     """
     global _scheduler
     if _scheduler is None:
-        _scheduler = BackgroundScheduler(timezone=LOCAL_TZ)
+        _scheduler = BackgroundScheduler(
+            timezone=LOCAL_TZ,
+            # Verspätet ist besser als gar nicht; ob ein Lauf noch fällig ist, entscheidet run_due()
+            job_defaults={"misfire_grace_time": None, "coalesce": True, "max_instances": 1},
+        )
         _scheduler.add_listener(_on_job_event, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
     return _scheduler
 
@@ -74,17 +76,27 @@ def start_scheduler() -> None:
     """
     sched = _get_scheduler()
     if not sched.running:
+        mail_queue.start()
         sched.start()
         logger.info("✅ [Scheduler] gestartet")
 
         # 📨 Mail-Queue-Worker hinzufügen
         try:
             sched.add_job(
-                process_mail_queue,
+                mail_queue.process_mail_queue,
                 "interval",
                 seconds=MAIL_QUEUE_INTERVAL_SECONDS,
                 id="mail_queue_worker",
                 replace_existing=True,
+            )
+            # Holt Läufe nach, die während eines Ausfalls fällig waren
+            sched.add_job(
+                run_all_due,
+                "interval",
+                seconds=MAIL_QUEUE_INTERVAL_SECONDS,
+                id="missed_runs",
+                replace_existing=True,
+                next_run_time=datetime.now(LOCAL_TZ),
             )
             logger.info(f"✅ [Scheduler] Mail-Queue-Worker aktiviert (alle {MAIL_QUEUE_INTERVAL_SECONDS}s)")
         except Exception as e:
@@ -93,20 +105,14 @@ def start_scheduler() -> None:
 
 def stop_scheduler() -> None:
     """
-    Stops the currently running scheduler, if active, without waiting for tasks to complete.
-
-    This function retrieves the scheduler using an internal method and checks if it
-    is currently running. If the scheduler is running, it is shutdown without
-    waiting for currently scheduled tasks to complete. After shutdown, a log
-    message is recorded to indicate that the scheduler has been stopped.
-
-    Raises:
-        Exception: If there are internal issues during scheduler shutdown.
+    Stops the scheduler. Waits for the mail that is being sent, the rest stays in the queue.
     """
-    sched = _get_scheduler()
-    if sched.running:
-        sched.shutdown(wait=False)
+    global _scheduler
+    if _scheduler and _scheduler.running:
+        mail_queue.stop()
+        _scheduler.shutdown(wait=True)
         logger.info("[Scheduler] gestoppt")
+    _scheduler = None
 
 def _job_id(job_id: int) -> str:
     """
@@ -158,63 +164,21 @@ def register_job(job: models.MailerJob) -> None:
     # Zuerst ggf. vorhandene Definition entfernen
     unschedule(job.id)
 
-    if job.cron:
-        parts = job.cron.split()
-        if len(parts) != 5:
-            logger.error(f"❌ [Scheduler] Ungültiger Cron-String für Job {job.id} ({job.name}): '{job.cron}'")
-            return
-
-        minute, hour, day, month, weekday = parts
-        try:
-            sched.add_job(
-                execute_job_by_id,                 # direkte Service-Funktion, kein Wrapper hier
-                trigger="cron",
-                id=_job_id(job.id),
-                name=job.name,
-                replace_existing=True,
-                args=[job.id],
-                minute=minute,
-                hour=hour,
-                day=day,
-                month=month,
-                day_of_week=WEEKDAY_NAMES.get(weekday, weekday),
-            )
-            logger.info(f"✅ [Scheduler] Job {job.id} ({job.name}) registriert (Cron: {job.cron})")
-        except Exception as e:
-            logger.error(f"❌ [Scheduler] Fehler beim Registrieren von Job {job.id} ({job.name}): {type(e).__name__}")
-            logger.debug(f"[Scheduler] Exception Details: {str(e)}", exc_info=True)
+    try:
+        trigger = build_trigger(job)
+    except ValueError as e:
+        logger.error(f"❌ [Scheduler] Ungültiger Zeitplan für Job {job.id} ({job.name}): '{job.cron}'")
+        logger.debug(f"[Scheduler] Exception Details: {str(e)}", exc_info=True)
+        return
+    if trigger is None:
+        logger.debug(f"[Scheduler] Job {job.id} ({job.name}) hat keinen Zeitplan - nicht geplant")
+        return
+    if job.once_at and not job.cron and trigger.run_date <= datetime.now(LOCAL_TZ):
+        logger.warning(f"⚠️ [Scheduler] Job {job.id} ({job.name}) liegt in Vergangenheit - nicht geplant")
         return
 
-    if job.once_at:
-        run_date = job.once_at
-
-        # Falls DB-naiv (keine tzinfo) → als UTC interpretieren
-        if run_date.tzinfo is None:
-            run_date = run_date.replace(tzinfo=timezone.utc)
-
-        # Nur in der Zukunft planen
-        if run_date <= datetime.now(run_date.tzinfo or None):
-            logger.warning(f"⚠️ [Scheduler] Job {job.id} ({job.name}) liegt in Vergangenheit - nicht geplant")
-            logger.debug(f"[Scheduler] Once-Job {job.id} run_date: {run_date}")
-            return
-
-        try:
-            sched.add_job(
-                execute_job_by_id,
-                trigger="date",
-                id=_job_id(job.id),
-                name=job.name,
-                replace_existing=True,
-                run_date=run_date,
-                args=[job.id],
-            )
-            logger.info(f"✅ [Scheduler] Once-Job {job.id} ({job.name}) geplant für {run_date.strftime('%Y-%m-%d %H:%M')}")
-        except Exception as e:
-            logger.error(f"❌ [Scheduler] Fehler beim Registrieren von Job {job.id} ({job.name}): {type(e).__name__}")
-            logger.debug(f"[Scheduler] Exception Details: {str(e)}", exc_info=True)
-        return
-
-    logger.debug(f"[Scheduler] Job {job.id} ({job.name}) hat keinen Zeitplan - nicht geplant")
+    sched.add_job(run_due, trigger=trigger, id=_job_id(job.id), name=job.name, replace_existing=True, args=[job.id])
+    logger.info(f"✅ [Scheduler] Job {job.id} ({job.name}) registriert ({job.cron or trigger.run_date})")
 
 def resync_all_jobs(jobs: list[models.MailerJob]) -> None:
     """

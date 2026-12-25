@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core import models
 from app.helpers.cron_helper import build_cron
+from app.services.job_runs import as_utc, start_counting
 from app.services.scheduler import register_job
 from app.core.constants import LABELS_DISPLAY, LOCAL_TZ, SYSTEM_GROUP_ID_ALL
 
@@ -61,6 +62,7 @@ def save_job(
     if id and not job:
         raise HTTPException(status_code=404, detail="Job nicht gefunden")
 
+    schedule_before = (job.cron, as_utc(job.once_at))
     job.name = name_clean
     job.subject = (subject or "").strip() if subject else None
     job.template_id = template_id
@@ -176,6 +178,8 @@ def save_job(
         )
 
     db.refresh(job)
+    if schedule_before != (job.cron, as_utc(job.once_at)):
+        start_counting(db, job.id)  # ein neuer Zeitplan holt nichts aus der Vergangenheit nach
     register_job(job)
     return job
 

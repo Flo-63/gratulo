@@ -13,8 +13,10 @@ Purpose   : This module provides helper functions for sending emails.
 """
 
 
+import hashlib
 import smtplib
 import ssl
+from email.utils import formatdate, make_msgid, parseaddr
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.image import MIMEImage
@@ -24,7 +26,7 @@ import re
 import io
 from PIL import Image
 from redis import Redis
-from app.core.constants import REDIS_URL
+from app.core.constants import REDIS_URL, SMTP_TIMEOUT_SECONDS
 from app.core.models import MailerConfig
 from app.core.deps import UPLOADS_DIR, STATIC_DIR
 from app.core.rate_limiter import wait_for_slot
@@ -39,6 +41,20 @@ CID_PATTERN = re.compile(
     r'<img[^>]+src="(?:https?://[^/]+)?(/(?:uploads|static)/[^"]+)"',
     re.IGNORECASE
 )
+
+
+
+class MailserverError(Exception):
+    """The mail server takes no mail at the moment: unreachable, login refused, sender refused."""
+
+
+class MailRejectedError(Exception):
+    """The mail server refused this one mail. `permanent` means that another attempt is pointless."""
+
+    def __init__(self, code: int, permanent: bool, bcc_sent: bool = False):
+        super().__init__(f"Vom Mailserver abgelehnt ({code})")
+        self.permanent = permanent
+        self.bcc_sent = bcc_sent
 
 
 def prepare_template_for_mail(body: str, msg: MIMEMultipart) -> str:
@@ -146,38 +162,44 @@ def prepare_template_for_mail(body: str, msg: MIMEMultipart) -> str:
 
     return wrapped
 
-def send_mail(config: MailerConfig, to_address: str, subject: str, body: str, bcc_address: str | None = None) -> None:
+def send_mail(
+    config: MailerConfig, to_address: str, subject: str, body: str, bcc_address: str | None = None,
+    mail_id: str | None = None,
+) -> None:
     """
-    Sends an email using the specified configuration.
-
-    This function constructs and sends an email using the provided configuration and
-    parameters. It handles both plain and HTML email formats and supports sending
-    BCC (Blind Carbon Copy) emails, if provided. The function also manages secure
-    connections using TLS or SSL based on the configuration settings.
+    Sends one email with the given configuration.
 
     Args:
-        config (MailerConfig): Configuration object containing email sending parameters
-            such as SMTP server details, sender address, and authentication credentials.
+        config (MailerConfig): SMTP server, sender address and credentials.
         to_address (str): The recipient email address.
         subject (str): The subject line of the email.
-        body (str): The email message content, which will be embedded as HTML in the email.
-        bcc_address (str | None): An optional BCC recipient email address.
+        body (str): The HTML content of the email.
+        bcc_address (str | None): Optional second recipient, only in the envelope.
+        mail_id (str | None): Stays the same for every attempt to send this mail. It becomes the
+            Message-ID, so that mailboxes can recognise a mail that arrives twice.
 
     Raises:
-        RuntimeError: If the mailer configuration is missing or invalid.
-        Exception: For any errors that occur while sending the email.
+        RuntimeError: If the mailer configuration is missing.
+        MailserverError: If the server cannot take any mail at the moment.
+        MailRejectedError: If the server refused this mail.
     """
 
     if not config:
         raise RuntimeError("❌ Keine Mailer-Konfiguration vorhanden.")
 
     #  Rate Limiter prüfen
-    wait_for_slot("mailer", limit=40, window=60)
+    wait_for_slot("mailer")
 
+    domain = parseaddr(config.from_address)[1].rpartition("@")[2] or None
     msg = MIMEMultipart("related")
     msg["Subject"] = subject
     msg["From"] = config.from_address
     msg["To"] = to_address
+    msg["Date"] = formatdate()
+    msg["Message-ID"] = (
+        f"<{hashlib.sha256(mail_id.encode()).hexdigest()[:32]}@{domain or 'gratulo'}>"
+        if mail_id else make_msgid(domain=domain)
+    )
 
     msg_alt = MIMEMultipart("alternative")
     msg.attach(msg_alt)
@@ -185,45 +207,51 @@ def send_mail(config: MailerConfig, to_address: str, subject: str, body: str, bc
     html_out = prepare_template_for_mail(body, msg)
     msg_alt.attach(MIMEText(html_out, "html", "utf-8"))
 
-    # SMTP Versand
+    recipients = [to_address]
+    if bcc_address:
+        recipients.append(bcc_address)  # nur im Umschlag, nie in den Kopfzeilen der Mail
+
+    refused = _deliver(config, recipients, msg.as_string())
+    if to_address in refused:
+        code = refused[to_address][0]
+        raise MailRejectedError(code, permanent=code >= 500, bcc_sent=len(refused) < len(recipients))
+    if refused:
+        logger.warning(f"⚠️ Kopie an {mask_email(bcc_address)} abgelehnt ({refused[bcc_address][0]})")
+
+    logger.info(
+        f"✅ Mail erfolgreich an {mask_email(to_address)}"
+        f"{' + BCC ' + mask_email(bcc_address) if bcc_address else ''} gesendet (Betreff: {subject})"
+    )
+
+
+def _deliver(config: MailerConfig, recipients: list[str], content: str) -> dict:
+    """Hands the mail to the server and returns the refused recipients with code and text."""
+    context = ssl.create_default_context()
+    refused = None
     try:
-        context = ssl.create_default_context()
-
-        recipients = [to_address]
-        if bcc_address:
-            recipients.append(bcc_address)  # nur im Umschlag, nie in den Kopfzeilen der Mail
-
         if config.use_tls:
-            logger.debug(f"📡 Verbinde per STARTTLS mit {config.smtp_host}:{config.smtp_port}")
-            with smtplib.SMTP(config.smtp_host, config.smtp_port) as server:
-                server.starttls(context=context)
-                if (
-                        config.smtp_user
-                        and config.smtp_password
-                        and config.smtp_user not in ("-", "", None)
-                        and config.smtp_password not in ("-", "", None)
-                ):
-                    server.login(config.smtp_user, config.smtp_password)
-                server.sendmail(config.from_address, recipients, msg.as_string())
+            connection = smtplib.SMTP(config.smtp_host, config.smtp_port, timeout=SMTP_TIMEOUT_SECONDS)
         else:
-            logger.debug(f"📡 Verbinde per SSL mit {config.smtp_host}:{config.smtp_port}")
-            with smtplib.SMTP_SSL(config.smtp_host, config.smtp_port, context=context) as server:
-                if (
-                        config.smtp_user
-                        and config.smtp_password
-                        and config.smtp_user not in ("-", "", None)
-                        and config.smtp_password not in ("-", "", None)
-                ):
-                    server.login(config.smtp_user, config.smtp_password)
-                server.sendmail(config.from_address, recipients, msg.as_string())
-
-        logger.info(
-            f"✅ Mail erfolgreich an {mask_email(to_address)}"
-            f"{' + BCC ' + mask_email(bcc_address) if bcc_address else ''} gesendet (Betreff: {subject})"
-        )
-
-    except Exception as e:
-        logger.exception(f"❌ Fehler beim Senden der Mail an {mask_email(to_address)}: {e}")
-        raise
-
-
+            connection = smtplib.SMTP_SSL(
+                config.smtp_host, config.smtp_port, timeout=SMTP_TIMEOUT_SECONDS, context=context
+            )
+        with connection as server:
+            if config.use_tls:
+                server.starttls(context=context)
+            if config.smtp_user not in ("-", "", None) and config.smtp_password not in ("-", "", None):
+                server.login(config.smtp_user, config.smtp_password)
+            try:
+                refused = server.sendmail(config.from_address, recipients, content)
+            except smtplib.SMTPRecipientsRefused as e:
+                refused = e.recipients
+        return refused
+    except smtplib.SMTPDataError as e:
+        if e.smtp_code == 421:  # der Server schließt die Verbindung für alle
+            raise MailserverError("Mailserver nimmt gerade nichts an (421)") from e
+        # Auch 5xx noch einmal versuchen: So melden Anbieter überschrittene Tagesmengen
+        raise MailRejectedError(e.smtp_code, permanent=False) from e
+    except (OSError, smtplib.SMTPException) as e:
+        if refused is not None:  # nur der Abschied ging schief, die Mail ist angenommen
+            return refused
+        code = getattr(e, "smtp_code", None)
+        raise MailserverError(f"Mailserver: {type(e).__name__}{f' ({code})' if code else ''}") from e

@@ -16,7 +16,7 @@ HEUTE = date(2027, 3, 10)
 def versand(db, monkeypatch):
     """Zwei Gruppen ohne Mitglieder; statt in die Warteschlange gehen Mails in eine Liste."""
     mails = []
-    monkeypatch.setattr(mailer_service, "enqueue_mail", lambda **mail: mails.append(mail["to_address"]))
+    monkeypatch.setattr(mailer_service, "enqueue_mails", lambda neue: mails.extend(m["to"] for m in neue))
     standard = db.query(models.Group).filter_by(is_default=True).one()
     andere = models.Group(name="Andere", is_default=False)
     db.add(andere)
@@ -95,7 +95,7 @@ def test_kopie_steht_nur_im_umschlag(db, monkeypatch):
     gesendet = []
 
     class Smtp:
-        def __init__(self, *_):
+        def __init__(self, *_, timeout):
             pass
 
         def __enter__(self):
@@ -112,6 +112,7 @@ def test_kopie_steht_nur_im_umschlag(db, monkeypatch):
 
         def sendmail(self, _von, an, inhalt):
             gesendet.append((an, inhalt))
+            return {}
 
     monkeypatch.setattr(mailer, "wait_for_slot", lambda *_, **__: None)
     monkeypatch.setattr(mailer.smtplib, "SMTP", Smtp)

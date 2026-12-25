@@ -22,40 +22,15 @@ from sqlalchemy.orm import Session
 
 from app.core import models
 from app.core.models import MailerConfig, MailerJobLog
-from app.services.mail_queue import enqueue_mail
+from app.services.mail_queue import build_mail, enqueue_mails
 from app.helpers.placeholders import resolve_placeholders
 from app.helpers.security_helper import anonymize, mask_email
-from app.core.constants import is_round_birthday, is_round_entry, LABELS, LOCAL_TZ, SYSTEM_GROUP_ID_ALL
+from app.core.constants import is_round_birthday, is_round_entry, LABELS, SYSTEM_GROUP_ID_ALL
 
 logger = logging.getLogger(__name__)
 
 
-def execute_job_by_id(job_id: int, logical: date | None = None):
-    """
-    Executes a mailer job by its ID with an optional logical date. This function ensures
-    the database session is handled properly, logs the start and completion of the job,
-    and logs any exceptions encountered during execution.
-
-    Args:
-        job_id (int): The ID of the mailer job to execute.
-        logical (date | None): The logical execution date of the mailer job. Defaults
-            to the current date if not provided.
-    """
-    from app.core.database import SessionLocal
-
-    db = SessionLocal()
-    try:
-        logical = logical or datetime.now(LOCAL_TZ).date()
-        logger.debug(f"▶️ Starte Mailer-Job {job_id} für {logical.isoformat()}")
-        run_mailer_job(db, job_id, logical)
-        logger.debug(f"✅ Mailer-Job {job_id} beendet")
-    except Exception as e:
-        logger.error(f"❌ Fehler beim Ausführen des Mailer-Jobs {job_id}: {type(e).__name__}")
-        logger.debug(f"❌ Exception Details für Job {job_id}: {str(e)}", exc_info=True)
-    finally:
-        db.close()
-
-def run_mailer_job(db: Session, job_id: int, logical: date) -> None:
+def run_mailer_job(db: Session, job_id: int, logical: date, run_id: str | None = None) -> None:
     """
     Executes a mailer job by fetching relevant configuration, resolving recipients, and processing
     emails for each recipient based on the specified template. Logs the execution results, errors,
@@ -70,11 +45,11 @@ def run_mailer_job(db: Session, job_id: int, logical: date) -> None:
         job_id (int): The identifier of the mailer job to be executed.
         logical (date): The logical date used during the execution, typically representing the target
             date for which emails are being sent.
+        run_id (str | None): Identifies this run. With it, a mail that gets queued twice is sent once.
 
     Raises:
-        Exception: If any errors occur while processing individual recipients during the email sending
-            workflow. These errors are internally logged and do not interrupt the processing of
-            subsequent recipients.
+        redis.RedisError: If the queue is unreachable. Then nothing is queued and nothing is
+            committed, and the run can be repeated. Errors of single recipients are only logged.
     """
     job = db.query(models.MailerJob).filter(models.MailerJob.id == job_id).first()
     if not job:
@@ -154,8 +129,7 @@ def run_mailer_job(db: Session, job_id: int, logical: date) -> None:
     )
 
     subject_fallback = job.name
-    mails_sent = 0
-    errors = 0
+    mails = []
     failed_recipients = []
     start_time = time.perf_counter()
 
@@ -169,33 +143,37 @@ def run_mailer_job(db: Session, job_id: int, logical: date) -> None:
             html_out = resolve_placeholders(tmpl_to_use.content_html, member, **extra_ctx)
 
             subject = (job.subject or subject_fallback).strip()
-            enqueue_mail(to_address=member.email, subject=subject, body=html_out, bcc_address=job.bcc_address)
-            mails_sent += 1
-
+            mails.append(build_mail(
+                to_address=member.email, subject=subject, body=html_out, bcc_address=job.bcc_address,
+                job_id=job.id, member_id=member.id, mail_id=f"{run_id}:{member.id}" if run_id else None,
+            ))
 
         except Exception as e:
-            errors += 1
             failed_recipients.append(member.email)
-            logger.warning(f"⚠️ [MailerService] Fehler bei Mail-Versand an {mask_email(member.email)}: {type(e).__name__}")
-            logger.debug(f"❌ [MailerService] Details: Template {tmpl_to_use.name}, Exception: {str(e)}", exc_info=True)
+            logger.warning(f"⚠️ [MailerService] Fehler beim Erstellen der Mail an {mask_email(member.email)}: {type(e).__name__}")
+            logger.debug(f"❌ [MailerService] Details: Exception: {str(e)}", exc_info=True)
 
+
+    # Alle oder keine: Scheitert das Einreihen, wird der ganze Lauf später wiederholt
+    enqueue_mails(mails)
+    mails_sent, errors = len(mails), len(failed_recipients)
 
     duration = int((time.perf_counter() - start_time) * 1000)
 
     # 📓 Logeintrag in DB
     if errors == 0:
         status = "ok"
-        logger.info(f"✅ [MailerService] Job {job.id} ({job.name}): {mails_sent} Mails versendet")
+        logger.info(f"✅ [MailerService] Job {job.id} ({job.name}): {mails_sent} Mails eingereiht")
         logger.debug(f"[MailerService] Job {job.id} Dauer: {duration}ms")
     elif mails_sent > 0:
         status = "partial_error"
-        logger.warning(f"⚠️ [MailerService] Job {job.id} ({job.name}): {mails_sent} Mails versendet, {errors} Fehler")
+        logger.warning(f"⚠️ [MailerService] Job {job.id} ({job.name}): {mails_sent} Mails eingereiht, {errors} Fehler")
         logger.debug(f"[MailerService] Job {job.id} Dauer: {duration}ms")
     else:
         status = "error"
-        logger.error(f"❌ [MailerService] Job {job.id} ({job.name}): Fehlgeschlagen - 0 Mails versendet, {errors} Fehler")
+        logger.error(f"❌ [MailerService] Job {job.id} ({job.name}): Fehlgeschlagen - 0 Mails eingereiht, {errors} Fehler")
 
-    details = f"{mails_sent} gesendet, {errors} Fehler"
+    details = f"{mails_sent} eingereiht, {errors} Fehler"
     if failed_recipients:
         details += (
             f" (Fehler bei: "

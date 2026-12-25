@@ -86,7 +86,8 @@ class Member(Base):
         id (int): Unique identifier for the member.
         firstname (EncryptedType): First name of the member, stored in an encrypted format.
         lastname (EncryptedType): Last name of the member, stored in an encrypted format.
-        email (EncryptedType): Email address of the member, stored in an encrypted format and must be unique.
+        email (EncryptedType): Email address of the member, stored in an encrypted
+            format. Families may share one; the encryption makes the unique constraint ineffective.
         birthdate (Date): Birthdate of the member.
         gender (str): Gender of the member represented by a single character ('m', 'w', 'd').
         member_since (Date): Date on which the member joined, optional field.
@@ -206,6 +207,7 @@ class MailerJob(Base):
         back_populates="job",
         cascade="all, delete-orphan"
     )
+    run = relationship("MailerJobRun", cascade="all, delete-orphan", uselist=False)
 
     @property
     def created_at_local(self):
@@ -240,6 +242,19 @@ class MailerJob(Base):
         except Exception as e:
             print("⚠️ Fehler in once_at_local:", e)
             return None
+
+class MailerJobRun(Base):
+    """
+    Remembers up to which point in time the runs of a job are done.
+
+    Attributes:
+        job_id (int): The mailer job.
+        last_due (datetime): Last planned time that was handled, in UTC without time zone.
+    """
+    __tablename__ = "mailer_job_runs"
+
+    job_id = Column(Integer, ForeignKey("mailer_jobs.id", ondelete="CASCADE"), primary_key=True)
+    last_due = Column(DateTime, nullable=False)
 
 class MailerJobLog(Base):
     """

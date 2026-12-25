@@ -53,6 +53,8 @@ RATE_LIMIT_MAILS = int(os.getenv("MAILER_RATE_LIMIT", 40))       # max. Mails pr
 RATE_LIMIT_WINDOW = int(os.getenv("MAILER_RATE_WINDOW", 60))     # Sekunden
 
 MAIL_QUEUE_INTERVAL_SECONDS = int(os.getenv("MAIL_QUEUE_INTERVAL_SECONDS", 120))
+SMTP_TIMEOUT_SECONDS = int(os.getenv("SMTP_TIMEOUT_SECONDS", 60))   # je Antwort des Mailservers
+MAIL_MAX_AGE_HOURS = int(os.getenv("MAIL_MAX_AGE_HOURS", 24))       # danach gilt eine Mail als nicht zustellbar
 
 
 # ============================================================================
