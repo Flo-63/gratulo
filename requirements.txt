@@ -95,20 +95,18 @@ sqlalchemy==2.0.52
     #   -r requirements.in
     #   alembic
     #   sqlalchemy-utils
-sqlalchemy-utils==0.42.1
+sqlalchemy-utils==0.43.0
     # via -r requirements.in
 starlette==1.11.2
     # via fastapi
 typing-extensions==4.16.0
     # via
     #   alembic
-    #   anyio
     #   cron-descriptor
     #   fastapi
     #   pydantic
     #   pydantic-core
     #   sqlalchemy
-    #   starlette
     #   typing-inspection
 typing-inspection==0.4.4
     # via
