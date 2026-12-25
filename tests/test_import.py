@@ -4,9 +4,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.core import models
-from app.core.auth import require_admin
 from app.core.database import SessionLocal
-from app.main import app
 from app.services import group_service, member_service
 
 
@@ -70,13 +68,6 @@ def test_import_ohne_mitglieder_wird_abgelehnt(db, alt):
     with pytest.raises(ValueError):
         member_service.commit_members(db, [])
     assert bestand() == alt
-
-
-@pytest.fixture
-def angemeldet(client):
-    app.dependency_overrides[require_admin] = lambda: None
-    yield client
-    app.dependency_overrides.pop(require_admin)
 
 
 def test_seite_lehnt_import_ohne_mitglieder_ab(angemeldet, alt):
