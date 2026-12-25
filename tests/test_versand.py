@@ -68,3 +68,22 @@ def test_termine_nur_fuer_aktive_mitglieder(versand, monkeypatch):
     v.mitglied("papierkorb", geloescht=True)
     v.lauf("standard", "date2")
     assert mails == ["aktiv@example.com"]
+
+
+@pytest.mark.parametrize("auswahl", ["all", "date1", "date2"])
+def test_job_bleibt_bei_seiner_gruppe(versand, db, auswahl):
+    v, mails = versand
+    v.mitglied("eins")
+    v.lauf("standard", auswahl)
+    job = v.lauf("andere", auswahl)
+    assert mails == ["eins@example.com"]
+    assert [log.status for log in db.query(models.MailerJobLog).filter_by(job_id=job.id)] == ["no_recipients"]
+
+
+def test_jede_gruppe_bekommt_ihre_mail(versand):
+    v, mails = versand
+    v.mitglied("eins")
+    v.mitglied("zwei", "andere")
+    v.lauf("standard")
+    v.lauf("andere")
+    assert mails == ["eins@example.com", "zwei@example.com"]

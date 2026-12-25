@@ -57,8 +57,11 @@ def execute_job_by_id(job_id: int, logical: date | None = None):
 def run_mailer_job(db: Session, job_id: int, logical: date) -> None:
     """
     Executes a mailer job by fetching relevant configuration, resolving recipients, and processing
-    emails for each recipient based on the specified template or fallback logic. Logs the execution
-    results, errors, and duration accordingly.
+    emails for each recipient based on the specified template. Logs the execution results, errors,
+    and duration accordingly.
+
+    A job only addresses its own group. If nobody matches, nothing is sent: the default group has
+    its own job.
 
     Args:
         db (Session): The database session used for querying and updating the mailer job, configuration,
@@ -126,23 +129,6 @@ def run_mailer_job(db: Session, job_id: int, logical: date) -> None:
 
     # Empfänger bestimmen
     recipients = list(_resolve_recipients(db, job, logical))
-
-    # Fallback-Logik bleibt unverändert
-    if not recipients and job.group and not job.group.is_default:
-        fallback_job = (
-            db.query(models.MailerJob)
-            .join(models.Group)
-            .filter(
-                models.MailerJob.selection == job.selection,
-                models.Group.is_default == True,
-            )
-            .first()
-        )
-        if fallback_job:
-            logger.debug(f"[MailerService] Fallback auf Standard-Gruppe für Job {job.id} ({job.group.name})")
-            job = fallback_job
-            template = job.template
-            recipients = list(_resolve_recipients(db, job, logical))
 
     if not recipients:
         logger.debug(
