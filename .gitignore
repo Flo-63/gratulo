@@ -77,3 +77,8 @@ frontend/static/images/*
 
 # Offene Punkte zur Sicherheit bleiben lokal
 BACKLOG.md
+
+# --- Eigenes, privates Repo mit Deploy-Dateien (Servername, Skripte) ---
+/intern/
+# auch als Verweis auf eine Umgebung an anderer Stelle
+.venv

@@ -2,6 +2,8 @@
 
 Was sich für Betreiber und Benutzer ändert, neueste zuerst.
 
+Das Image `florianmoesch/gratulo:latest` ist immer die neueste Version mit Nummer. Jede Version gibt es auch einzeln, zum Beispiel `florianmoesch/gratulo:1.0.0`.
+
 ## Unveröffentlicht
 
 **Vor dem Update:** Die Warteschlange auf der Seite der Aufträge sollte leer und gerade kein Auftrag fällig sein. Eine neue Tabelle (`mailer_job_runs`) entsteht beim Start von selbst, vorhandene Daten bleiben unverändert.
@@ -12,6 +14,7 @@ Was sich für Betreiber und Benutzer ändert, neueste zuerst.
 - Mehrere Prozesse und ein Neustart führen nicht mehr zu doppelten oder verlorenen Mails.
 - `MAILER_RATE_LIMIT` und `MAILER_RATE_WINDOW` wirken jetzt. Bisher galten immer 40 Mails je Minute.
 - Beim CSV-Abgleich werden Familienmitglieder mit gemeinsamer E-Mail-Adresse einzeln erkannt. Bisher fielen Ein- und Austritte dort nicht auf.
+- Mit den mitgelieferten Compose-Dateien überstehen wartende Mails auch einen Absturz von Redis. Beim ersten Update beginnt Redis mit leerer Warteschlange.
 - Neu einstellbar: `SMTP_TIMEOUT_SECONDS`, `MAIL_MAX_AGE_HOURS`.
 
 ## 25.12.2026
