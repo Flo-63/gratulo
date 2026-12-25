@@ -77,3 +77,44 @@ def test_gruppen(api):
     assert api("DELETE", pfad).status_code == 204
     assert [g["name"] for g in api("GET", GRUPPEN).json()] == ["Standard"]
     assert len(api("GET", MITGLIEDER).json()) == 1
+
+
+def test_alle_und_suche(api):
+    for name, mail in [("Zoe", "zoe@example.com"), ("Änne", "aenne@example.com"), ("Weg", "weg@example.com")]:
+        m = api("POST", MITGLIEDER, json={**KIM, "firstname": name, "lastname": name, "email": mail}).json()
+    api("DELETE", f"{MITGLIEDER}{m['id']}")
+
+    def namen(pfad, **angaben):
+        antwort = api("GET", MITGLIEDER + pfad, params=angaben)
+        return [x["firstname"] for x in antwort.json()] if antwort.status_code == 200 else antwort.status_code
+
+    assert namen("") == ["Änne", "Zoe"]
+    assert namen("", deleted="all") == ["Änne", "Weg", "Zoe"]
+    assert namen("search", query="änn") == ["Änne"] and namen("search", query="ZOE@") == ["Zoe"]
+    assert namen("search", query="weg") == 404
+    assert namen("search", query="weg", include_deleted="true") == ["Weg"]
+
+
+def test_aktives_mitglied_nur_mit_nachdruck_loeschen(api, db):
+    pfad = f"{MITGLIEDER}{api('POST', MITGLIEDER, json=KIM).json()['id']}/wipe"
+    assert api("DELETE", pfad).status_code == 400
+    assert db.query(models.Member).count() == 1
+    assert api("DELETE", pfad, params={"force": "true"}).status_code == 204
+    assert api("DELETE", pfad).status_code == 404
+
+
+def test_papierkorb_ohne_nachdruck_leeren(api, db):
+    pfad = f"{MITGLIEDER}{api('POST', MITGLIEDER, json=KIM).json()['id']}"
+    api("DELETE", pfad)
+    assert api("DELETE", f"{pfad}/wipe").status_code == 204
+
+
+def test_anleitung(client):
+    for pfad in ("guide", "download"):
+        antwort = client.get(f"/api/docs/api/docs/{pfad}")
+        assert antwort.status_code == 200 and "API" in antwort.text
+
+
+def test_standardgruppe_bleibt(api):
+    [standard] = api("GET", GRUPPEN).json()
+    assert api("DELETE", f"{GRUPPEN}{standard['id']}").status_code == 400

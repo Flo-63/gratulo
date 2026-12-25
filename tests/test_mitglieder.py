@@ -1,12 +1,13 @@
 """Mitglieder, Papierkorb, Gruppen, CSV-Prüfung und Abgleich."""
 
+import re
 from datetime import date
 
 import pytest
 
 from app.core import models
 from app.core.constants import SYSTEM_GROUP_ID_ALL
-from app.services import group_service, member_service
+from app.services import group_service, member_service, scheduler
 
 pytestmark = pytest.mark.usefixtures("aufraeumen")
 
@@ -37,6 +38,42 @@ def test_anlegen_und_aendern(angemeldet, db):
     assert (m.firstname, m.member_since) == ("Kim Lea", None)
 
 
+def test_formular_zeigt_fehler(angemeldet, db):
+    antwort = angemeldet.post("/htmx/members/", data=formular(email="kim", member_since="1999-01-01"))
+    assert antwort.status_code == 200
+    assert "Ungültige E-Mail-Adresse" in antwort.text and "Eintritt vor" in antwort.text
+    # Die Eingaben bleiben stehen
+    assert 'value="Kim"' in antwort.text and 'value="1990-03-10"' in antwort.text
+    assert bestand(db) == []
+
+
+def test_ueber_80_nach_rueckfrage(angemeldet, db):
+    alt = formular(birthdate="1940-01-01")
+    antwort = angemeldet.post("/htmx/members/", data=alt)
+    assert "über 80 Jahre" in antwort.text and bestand(db) == []
+    # Noch einmal speichern schickt die versteckten Felder so mit, wie sie im Formular stehen
+    versteckt = dict(re.findall(r'type="hidden" name="(\w+)" value="([^"]*)"', antwort.text))
+    assert versteckt == {"id": "", "confirmed_birthdate": "1940-01-01"}
+    assert angemeldet.post("/htmx/members/", data={**alt, **versteckt}).status_code == 204
+    # Beim Ändern anderer Angaben fragt die App nicht noch einmal, bei einem neuen Datum schon
+    m = db.query(models.Member).one()
+    assert angemeldet.post("/htmx/members/", data={**alt, "id": m.id, "firstname": "Lea"}).status_code == 204
+    neu = {**alt, "id": m.id, "birthdate": "1930-01-01", "confirmed_birthdate": "1940-01-01"}
+    assert "über 80 Jahre" in angemeldet.post("/htmx/members/", data=neu).text
+    assert "älter als 105" in angemeldet.post("/htmx/members/", data=formular(birthdate="1900-01-01")).text
+
+
+def test_sortieren_mit_fehlenden_angaben(angemeldet, mitglied):
+    mitglied("Ohne", member_since=None)
+    mitglied("Spaet", member_since=date(2020, 1, 1))
+    mitglied("Frueh", member_since=date(2010, 1, 1))
+    for spalte, erwartet in [("member_since", ["Frueh", "Spaet", "Ohne"]), ("gibt-es-nicht", None), ("gender", None)]:
+        antwort = angemeldet.get("/htmx/members/list", params={"order_by": spalte})
+        assert antwort.status_code == 200
+        if erwartet:
+            assert reihenfolge(antwort.text, "Ohne", "Spaet", "Frueh") == erwartet
+
+
 def test_liste_suche_und_sortierung(angemeldet, mitglied):
     mitglied("Zoe", lastname="Aal")
     mitglied("Anton", lastname="Öhler")
@@ -61,7 +98,8 @@ def test_papierkorb_und_zurueck(angemeldet, db, mitglied):
     assert antwort.status_code == 200 and "Kim" not in antwort.text and "Bleibt" in antwort.text
     db.refresh(m)
     assert m.is_deleted and m.deleted_at
-    member_service.restore_member(db, m.id)
+    antwort = angemeldet.post(f"/htmx/members/{m.id}/restore", data={"deleted": "false"})
+    assert antwort.status_code == 200 and "Kim" in antwort.text
     db.refresh(m)
     assert not m.is_deleted and m.deleted_at is None
     assert member_service.restore_member(db, m.id) is None
@@ -109,6 +147,34 @@ def test_genau_eine_standardgruppe(angemeldet, db):
     angemeldet.post(f"/htmx/members/groups/{alt}", data={"name": "Standard", "is_default": "true"})
     db.expire_all()
     assert [g.id for g in db.query(models.Group).filter_by(is_default=True)] == [alt]
+
+
+def test_gruppe_loeschen_verschiebt_die_mitglieder(angemeldet, db, mitglied):
+    g = group_service.create_group(db, "Rennrad")
+    mitglied("Kim", group_id=g.id)
+    mitglied("Geloescht", group_id=g.id, is_deleted=True)
+    vorlage = db.query(models.Template).first().id
+    job = models.MailerJob(name="Rad", template_id=vorlage, selection="date1", cron="0 7 * * *", group_id=g.id)
+    db.add(job)
+    db.commit()
+    scheduler.register_job(job)
+    kennung = f"job_{job.id}"
+    assert scheduler.get_scheduler().get_job(kennung)
+    assert angemeldet.delete(f"/htmx/members/groups/{g.id}").status_code == 200
+    db.expire_all()
+    assert {(m.firstname, m.group.name) for m in db.query(models.Member)} == {
+        ("Kim", "Standard"), ("Geloescht", "Standard")}  # fmt: skip
+    # Die Aufträge der Gruppe gehen mit ihr
+    assert db.query(models.MailerJob).count() == 0
+    assert scheduler.get_scheduler().get_job(kennung) is None
+
+
+def test_standardgruppe_und_systemgruppe_bleiben(angemeldet, db, mitglied):
+    mitglied("Kim")
+    for nummer in (group_service.get_default_group(db).id, SYSTEM_GROUP_ID_ALL):
+        antwort = angemeldet.delete(f"/htmx/members/groups/{nummer}")
+        assert antwort.status_code == 400 and "nicht gelöscht" in antwort.json()["detail"]
+    assert bestand(db) == ["Kim"] and db.query(models.Group).count() == 2
 
 
 def test_leere_gruppe_loeschen(angemeldet, db, mitglied):

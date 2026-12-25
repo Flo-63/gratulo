@@ -96,7 +96,7 @@ def list_members(
             MemberResponse schema.
     """
     if deleted == "all":
-        members = member_service.list_members(db, include_deleted=True)
+        members = member_service.list_members(db, "all")
     elif deleted == "true":
         members = member_service.list_deleted_members(db)
     else:
@@ -292,12 +292,15 @@ def wipe_member(
     Returns:
         None: Indicates successful deletion of the member.
     """
-    success = member_service.wipe_member(db, member_id, force=force)
-    if not success:
+    member = member_service.get_member(db, member_id)
+    if not member:
+        raise HTTPException(status_code=404, detail="Mitglied nicht gefunden")
+    if not member.is_deleted and not force:
         raise HTTPException(
             status_code=400,
             detail="Mitglied ist noch aktiv – zum endgültigen Löschen 'force=true' angeben.",
         )
+    member_service.wipe_member(db, member_id, force=force)
 
     logger.warning(f"Mitglied dauerhaft gelöscht (ID {member_id}, force={force})")
     audit_logger.info(f"WIPE member_id={member_id} force={force}")

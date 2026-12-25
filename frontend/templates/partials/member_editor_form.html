@@ -17,7 +17,10 @@ Purpose   : Dynamic template used to edit a member - provide the container
       hx-target="#member-form-container"
       hx-swap="outerHTML"
       class="space-y-8">
-  <input type="hidden" name="id" value="{{ member.id if member else '' }}">
+  <input type="hidden" name="id" value="{{ member.id if member and member.id else '' }}">
+  {% if confirmed_birthdate %}
+  <input type="hidden" name="confirmed_birthdate" value="{{ confirmed_birthdate }}">
+  {% endif %}
 
   <!-- 🟦 Basis-Infos -->
   <div class="bg-white shadow rounded-lg p-6">

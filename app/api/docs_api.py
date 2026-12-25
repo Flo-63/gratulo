@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 docs_api_router = APIRouter(prefix="/api/docs" )
 
 # Pfad zur Markdown-Dokumentation
-DOC_PATH = os.path.join(os.path.dirname(__file__), "..", "docs", "API_GUIDE.md")
+DOC_PATH = os.path.join(os.path.dirname(__file__), "..", "docs", "api_guide.md")
 DOC_PATH = os.path.abspath(DOC_PATH)
 
 

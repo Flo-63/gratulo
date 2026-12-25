@@ -18,14 +18,12 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Form, UploadFile, File
 from fastapi.responses import HTMLResponse, Response
-from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from typing import Optional
-from sqlalchemy import or_
 
 from app.core import models, database
 from app.core.auth import require_admin
-from app.core.deps import TEMPLATES_DIR
+from app.core.deps import jinja_templates
 from app.core.constants import LABELS_DISPLAY
 from app.services import group_service, member_service
 from app.services.member_service import parse_csv, commit_members, EXPECTED_FIELDS, validate_rows
@@ -38,24 +36,11 @@ members_htmx_router = APIRouter(
     dependencies=[Depends(require_admin)],
 )
 
-jinja_templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
-def context(request: Request, db: Session, **extra):
-    """
-    Provides a context dictionary that includes the request, a list of groups,
-    LABELS_DISPLAY and any additional key-value pairs.
-    """
-    # 1. Bestehende Logik behalten (Gruppen laden)
-    groups = group_service.list_groups(db)
-
-    # 2. Dictionary zusammenbauen (Gruppen + Labels + Request)
-    return {
-        "request": request,
-        "GROUPS": groups,  # <-- Deine bestehende Logik (behalten!)
-        "LABELS_DISPLAY": LABELS_DISPLAY,  # <-- Der fehlende Fix für den Absturz
-        **extra
-    }
-
+def _birthdate_unchanged(db: Session, member_id: str | None, birthdate) -> bool:
+    """Tells whether the member already has this date, so nobody has to confirm it again."""
+    member = member_service.get_member(db, int(member_id)) if member_id else None
+    return bool(member and member.birthdate == birthdate)
 
 
 @members_htmx_router.post("/", response_class=HTMLResponse)
@@ -67,6 +52,7 @@ def save_member_htmx(
     gender: str = Form(...),
     email: str = Form(...),
     birthdate: str | None = Form(None),
+    confirmed_birthdate: str | None = Form(None),
     member_since: str | None = Form(None),
     group_id: int | None = Form(None),
     db: Session = Depends(database.get_db),
@@ -108,8 +94,11 @@ def save_member_htmx(
             age = (datetime.now().date() - parsed_birthdate).days // 365
             if age > 105:
                 errors.append("Ungültiges Geburtsdatum: älter als 105 Jahre")
-            elif age > 80:
-                errors.append("Mitglied ist über 80 Jahre alt – bitte prüfen")
+            elif age > 80 and birthdate != confirmed_birthdate and not _birthdate_unchanged(db, id, parsed_birthdate):
+                errors.append(
+                    "Mitglied ist über 80 Jahre alt. Bitte das Datum prüfen und zum Übernehmen noch einmal speichern."
+                )
+                confirmed_birthdate = birthdate
         except HTTPException as e:
             errors.append(e.detail)
 
@@ -152,6 +141,7 @@ def save_member_htmx(
             context={
                 "member": member_data,
                 "errors": errors,
+            "confirmed_birthdate": confirmed_birthdate,
                 "GROUPS": groups,
                 "htmx": True,
             }
@@ -199,6 +189,7 @@ def save_member_htmx(
         context={
             "member": member_data,
             "errors": errors,
+            "confirmed_birthdate": confirmed_birthdate,
             "GROUPS": groups,
             "htmx": True,
         }
@@ -571,6 +562,9 @@ def update_group(
 #  Mitgliederliste (HTMX-kompatibel, mit Filter)
 # ==========================================================
 
+SORT_FIELDS = ("firstname", "lastname", "email", "gender", "birthdate", "member_since", "group_name")
+
+
 @members_htmx_router.get("/list", response_class=HTMLResponse)
 def list_members_htmx(
         request: Request,
@@ -582,7 +576,9 @@ def list_members_htmx(
 ):
     # Parameter säubern
     deleted = (deleted or "").lower().strip()
-    order_by = (order_by or "lastname").strip()
+    order_by = (order_by or "").strip()
+    if order_by not in SORT_FIELDS:
+        order_by = "lastname"
     direction = (direction or "asc").strip().lower()
     search = (search or "").strip().lower()
 
@@ -593,10 +589,6 @@ def list_members_htmx(
         query = db.query(models.Member).filter(models.Member.is_deleted == True)
     else:
         query = db.query(models.Member).filter(models.Member.is_deleted == False)
-
-    # Joins für Sortierung nötig?
-    if order_by == "group_name":
-        query = query.join(models.Group)
 
     # 2. ALLES laden (Hier passiert die Entschlüsselung automatisch durch SQLAlchemy)
     members = query.all()
@@ -631,12 +623,10 @@ def list_members_htmx(
             reverse=reverse,
         )
     else:
-        # Andere Felder
-        members = sorted(
-            members,
-            key=lambda m: getattr(m, order_by) or "",
-            reverse=reverse,
-        )
+        # Fehlende Angaben stehen in beiden Richtungen am Ende
+        filled = [m for m in members if getattr(m, order_by) is not None]
+        empty = [m for m in members if getattr(m, order_by) is None]
+        members = sorted(filled, key=lambda m: getattr(m, order_by), reverse=reverse) + empty
 
     return jinja_templates.TemplateResponse(
         request=request,
@@ -675,16 +665,19 @@ def soft_delete_member_htmx(member_id: int, request: Request, db: Session = Depe
     if not deleted_member:
         raise HTTPException(status_code=404, detail="Mitglied nicht gefunden")
 
-    members = member_service.list_active_members(db)
-    ctx = context(request, db=db, members=members, deleted="false")
-    return jinja_templates.TemplateResponse(
-        request=request,
-        name="partials/members_list.html",
-        context=ctx
-    )
+    return list_members_htmx(request=request, db=db)
+
 
 @members_htmx_router.post("/{member_id}/restore", response_class=HTMLResponse)
-def restore_member_htmx(member_id: int, request: Request, db: Session = Depends(database.get_db)):
+def restore_member_htmx(
+    member_id: int,
+    request: Request,
+    deleted: str = Form("true"),
+    search: Optional[str] = Form(None),
+    order_by: str = Form("lastname"),
+    direction: str = Form("asc"),
+    db: Session = Depends(database.get_db),
+):
     """
     Restores a deleted member and updates the members list to reflect the changes. If the member
     is not found or not deleted, an HTTPException with status code 404 is raised.
@@ -704,12 +697,8 @@ def restore_member_htmx(member_id: int, request: Request, db: Session = Depends(
     if not restored:
         raise HTTPException(status_code=404, detail="Mitglied nicht gefunden oder nicht gelöscht")
 
-    members = member_service.list_members(db, include_deleted=True)
-    ctx = context(request, db=db, members=members, deleted="all")
-    return jinja_templates.TemplateResponse(
-        request=request,
-        name="partials/members_list.html",
-        context=ctx
+    return list_members_htmx(
+        request=request, deleted=deleted, search=search, order_by=order_by, direction=direction, db=db
     )
 
 

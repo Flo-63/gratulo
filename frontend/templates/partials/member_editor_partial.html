@@ -24,7 +24,7 @@ Purpose   : Dynamic template used to edit an entity (formerly member)
 
   <!-- 🟦 Überschrift -->
   <h2 class="text-2xl font-bold text-gray-800">
-    {% if member %}
+    {% if member and member.id %}
       {{ LABELS_DISPLAY.entity_singular }} bearbeiten
     {% else %}
       {{ article_acc }} {{ LABELS_DISPLAY.entity_singular }} anlegen

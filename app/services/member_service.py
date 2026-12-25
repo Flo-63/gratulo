@@ -20,14 +20,14 @@ from io import StringIO
 
 from fastapi import HTTPException, UploadFile
 
-from sqlalchemy import asc, literal, or_, func
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core import models, schemas
 from app.core.constants import CLUB_FOUNDATION_DATE
 from app.services import group_service
-from app.helpers.member_helper import normalize_date
+from app.helpers.member_helper import german_sort_key, normalize_date
 
 
 # Erwartete Standard-Felder (immer auf DB-Spalten-Namen gemappt)
@@ -566,47 +566,27 @@ def _replace_members(db: Session, rows: list[dict]) -> None:
         db.add(member)
 
 
-def list_members(db: Session, status: str = "active", search: str = None):
+def _sorted_by_name(members) -> list[models.Member]:
+    """Sorts in Python: names are encrypted, the database only sees the ciphertext."""
+    return sorted(members, key=lambda m: (german_sort_key(m.lastname), german_sort_key(m.firstname)))
+
+
+def list_members(db: Session, status: str = "active") -> list[models.Member]:
     """
-    Listet Mitglieder basierend auf Status und Suchbegriff.
+    Lists members by status, sorted by name.
 
     Args:
-        db (Session): Datenbank-Session.
-        status (str): 'active' (Standard), 'deleted' (Papierkorb) oder 'all'.
-        search (str, optional): Suchbegriff für Vor-/Nachname oder E-Mail.
+        db (Session): Database session.
+        status (str): "active", "deleted" (trash) or "all".
 
     Returns:
-        List[models.Member]: Die gefilterte Liste.
+        list[models.Member]: The matching members.
     """
     query = db.query(models.Member)
+    if status != "all":
+        query = query.filter(models.Member.is_deleted == (status == "deleted"))
+    return _sorted_by_name(query)
 
-    # 1. Filter nach Status
-    if status == "active":
-        # Zeige NUR aktive (nicht gelöschte)
-        query = query.filter(models.Member.is_deleted == False) # oder literal(0)
-    elif status == "deleted":
-        # Zeige NUR gelöschte (Papierkorb)
-        query = query.filter(models.Member.is_deleted == True)
-    # bei "all" filtern wir gar nicht auf is_deleted
-
-    # 2. Filter nach Suchbegriff (case-insensitive)
-    if search and search.strip():
-        term = f"%{search.strip()}%"
-        query = query.filter(
-            or_(
-                models.Member.lastname.ilike(term),
-                models.Member.firstname.ilike(term),
-                models.Member.email.ilike(term)
-            )
-        )
-
-    # 3. Sortierung
-    members = query.order_by(
-        asc(models.Member.lastname),
-        asc(models.Member.firstname)
-    ).all()
-
-    return members
 
 def soft_delete_member(db, member_id: int):
     """
@@ -692,12 +672,8 @@ def list_active_members(db: Session):
     Returns:
         List of active members sorted by lastname and firstname in ascending order.
     """
-    return (
-        db.query(models.Member)
-        .filter(models.Member.is_deleted == False)
-        .order_by(asc(models.Member.lastname), asc(models.Member.firstname))
-        .all()
-    )
+    return list_members(db, "active")
+
 
 def list_deleted_members(db: Session):
     """
@@ -711,12 +687,8 @@ def list_deleted_members(db: Session):
         list: A list of deleted members from the database. Each member is represented as an
         instance of the Member model.
     """
-    return (
-        db.query(models.Member)
-        .filter(models.Member.is_deleted == True)
-        .order_by(asc(models.Member.lastname), asc(models.Member.firstname))
-        .all()
-    )
+    return list_members(db, "deleted")
+
 
 def restore_member(db: Session, member_id: int):
     """
@@ -823,20 +795,13 @@ def search_members(db: Session, query: str, include_deleted: bool = False):
     if not query:
         return []
 
-    search_term = f"%{query.strip().lower()}%"
-    q = db.query(models.Member).filter(
-        or_(
-            func.lower(models.Member.firstname).like(search_term),
-            func.lower(models.Member.lastname).like(search_term),
-            func.lower(models.Member.email).like(search_term),
-        )
-    )
+    term = query.strip().lower()
+    return [
+        m
+        for m in list_members(db, "all" if include_deleted else "active")
+        if any(term in (value or "").lower() for value in (m.firstname, m.lastname, m.email))
+    ]
 
-    if not include_deleted:
-        q = q.filter(models.Member.is_deleted == False)
-
-    members = q.order_by(asc(models.Member.lastname), asc(models.Member.firstname)).all()
-    return members
 
 def get_member_by_email(db: Session, email: str):
     """
