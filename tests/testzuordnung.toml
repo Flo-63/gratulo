@@ -1,0 +1,26 @@
+# Welche Tests eine geänderte Datei braucht (scripts/tests.sh geaendert, Logik in scripts/testlauf.py).
+#
+# Reihenfolge: voll → keine → Regeln. Eine Datei ohne Treffer führt zum Volllauf.
+# Unit und API laufen bei jeder Codeänderung mit; „container“ heißt: auch PostgreSQL und das Image.
+
+voll = [
+    "requirements*", "Dockerfile", ".dockerignore", "tests/conftest.py", "tests/container/*",
+    "app/core/models.py", "app/core/database.py", "app/main.py",
+]
+
+# Dokumente und Werkzeuge ohne Einfluss auf Tests
+keine = [
+    "README*.md", "QUICKSTART*.md", "CHANGELOG.md", "LICENSE", "COMMERCIAL_LICENSE*.md", "docs/CODE-*.md",
+    "docker/*", ".gitignore", ".gitleaksignore", ".github/dependabot.yml",
+]
+
+[[regel]]
+# Abfragen: SQLite und PostgreSQL verhalten sich verschieden
+dateien = ["app/services/*", "app/helpers/member_helper.py", "app/api/*"]
+container = true
+
+[[regel]]
+dateien = [
+    "app/*", "frontend/*", "tests/unit/*", "tests/api/*", "tests/testzuordnung.toml", "scripts/*", ".github/workflows/*",
+    ".claude/*", "CLAUDE.md", "docs/REGELN.md", "standard.*", "ruff*.toml", "pytest.ini",
+]
