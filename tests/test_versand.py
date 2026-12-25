@@ -1,0 +1,70 @@
+"""Versand: wer eine Mail bekommt, wie oft, und was in der Mail steht."""
+
+from datetime import date
+
+import pytest
+
+from app.core import models
+from app.core.constants import SYSTEM_GROUP_ID_ALL
+from app.services import mailer_service
+
+HEUTE = date(2027, 3, 10)
+
+
+@pytest.fixture
+def versand(db, monkeypatch):
+    """Zwei Gruppen ohne Mitglieder; statt in die Warteschlange gehen Mails in eine Liste."""
+    mails = []
+    monkeypatch.setattr(mailer_service, "enqueue_mail", lambda **mail: mails.append(mail["to_address"]))
+    standard = db.query(models.Group).filter_by(is_default=True).one()
+    andere = models.Group(name="Andere", is_default=False)
+    db.add(andere)
+    db.commit()
+
+    class Versand:
+        gruppen = {"standard": standard.id, "andere": andere.id, "alle": SYSTEM_GROUP_ID_ALL}
+
+        def mitglied(self, name, gruppe="standard", geloescht=False):
+            db.add(models.Member(
+                firstname=name, lastname="Beispiel", email=f"{name}@example.com", gender="d",
+                birthdate=date(1990, 3, 10), member_since=date(2010, 3, 10),
+                group_id=self.gruppen[gruppe], is_deleted=geloescht,
+            ))  # fmt: skip
+            db.commit()
+
+        def lauf(self, gruppe="standard", auswahl="date1"):
+            job = models.MailerJob(
+                name=f"{gruppe}-{auswahl}", template_id=db.query(models.Template).first().id,
+                selection=auswahl, group_id=self.gruppen[gruppe],
+            )  # fmt: skip
+            db.add(job)
+            db.commit()
+            mailer_service.run_mailer_job(db, job.id, HEUTE)
+            return job
+
+    yield Versand(), mails
+    db.rollback()
+    for modell in (models.MailerJobLog, models.MailerJob, models.Member):
+        db.query(modell).delete()
+    db.delete(andere)
+    db.commit()
+
+
+@pytest.mark.parametrize("gruppe", ["standard", "alle"])
+@pytest.mark.parametrize("auswahl", ["all", "date1", "date2"])
+def test_nur_aktive_mitglieder(versand, gruppe, auswahl):
+    v, mails = versand
+    v.mitglied("aktiv")
+    v.mitglied("papierkorb", geloescht=True)
+    v.lauf(gruppe, auswahl)
+    assert mails == ["aktiv@example.com"]
+
+
+def test_termine_nur_fuer_aktive_mitglieder(versand, monkeypatch):
+    v, mails = versand
+    monkeypatch.setitem(mailer_service.LABELS, "date2_type", "EVENT")
+    monkeypatch.setitem(mailer_service.LABELS, "date2_frequency_months", (HEUTE.year - 2010) * 12)
+    v.mitglied("aktiv")
+    v.mitglied("papierkorb", geloescht=True)
+    v.lauf("standard", "date2")
+    assert mails == ["aktiv@example.com"]

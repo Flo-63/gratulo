@@ -333,7 +333,7 @@ def _resolve_recipients(db: Session, job: models.MailerJob, logical: date):
     on the job's selection type, associated group, and logical date. It supports
     various scenarios, such as selecting all members, filtering members based
     on specific criteria like anniversaries or events, and handling group-based
-    recipients.
+    recipients. Soft-deleted members are never included.
 
     Args:
         db (Session): Database session used for querying members and groups.
@@ -347,6 +347,9 @@ def _resolve_recipients(db: Session, job: models.MailerJob, logical: date):
             mailing job.
     """
 
+    # Mitglieder im Papierkorb bekommen keine Mails
+    aktive = db.query(models.Member).filter(models.Member.is_deleted == False)  # noqa: E712
+
     # 🟩 Sonderfall: "Alle Mitglieder"
     if job.selection == "all":
         # SYSTEM-GRUPPE → wirklich alle Mitglieder
@@ -354,7 +357,7 @@ def _resolve_recipients(db: Session, job: models.MailerJob, logical: date):
             logger.info(
                 f"[MailerService] Job {job.id}: SYSTEM_GROUP_ID_ALL → sende an ALLE Mitglieder aller Gruppen."
             )
-            return db.query(models.Member).all()
+            return aktive.all()
 
         # Bestimmte Gruppe → nur Mitglieder dieser Gruppe
         if job.group_id:
@@ -362,11 +365,7 @@ def _resolve_recipients(db: Session, job: models.MailerJob, logical: date):
             logger.info(
                 f"[MailerService] Job {job.id}: 'Alle Mitglieder' in Gruppe {group_name}."
             )
-            return (
-                db.query(models.Member)
-                .filter(models.Member.group_id == job.group_id)
-                .all()
-            )
+            return aktive.filter(models.Member.group_id == job.group_id).all()
 
         # Fallback: keine Gruppe gesetzt
         logger.warning(f"[MailerService] Job {job.id}: Keine Gruppe gesetzt → keine Empfänger.")
@@ -419,12 +418,11 @@ def _resolve_recipients(db: Session, job: models.MailerJob, logical: date):
         logger.info(
             f"[MailerService] Job {job.id}: SYSTEM_GROUP_ID_ALL aktiv → sende an alle Gruppen."
         )
-        q = db.query(models.Member)
-        return apply_selection(q)
+        return apply_selection(aktive)
 
     # 🟧 Fall 2: Spezifische Gruppe
     if job.group:
-        q = db.query(models.Member).filter(models.Member.group_id == job.group_id)
+        q = aktive.filter(models.Member.group_id == job.group_id)
         logger.info(
             f"[MailerService] Job {job.id}: Wende Selektion '{job.selection}' auf Gruppe {job.group.name} an."
         )
@@ -434,7 +432,7 @@ def _resolve_recipients(db: Session, job: models.MailerJob, logical: date):
     recipients = []
 
     # 1️⃣ Mitglieder der Default-Gruppe
-    std_q = db.query(models.Member).join(models.Group).filter(models.Group.is_default == True)
+    std_q = aktive.join(models.Group).filter(models.Group.is_default == True)
     recipients.extend(apply_selection(std_q))
 
     # 2️⃣ Mitglieder anderer Gruppen ohne eigenen Job
@@ -446,7 +444,7 @@ def _resolve_recipients(db: Session, job: models.MailerJob, logical: date):
             .first()
         )
         if not has_job:
-            q = db.query(models.Member).filter(models.Member.group_id == grp.id)
+            q = aktive.filter(models.Member.group_id == grp.id)
             recipients.extend(apply_selection(q))
 
     return recipients
