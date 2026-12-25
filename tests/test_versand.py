@@ -6,6 +6,7 @@ import pytest
 
 from app.core import models
 from app.core.constants import SYSTEM_GROUP_ID_ALL
+from app.helpers import mailer
 from app.services import mailer_service
 
 HEUTE = date(2027, 3, 10)
@@ -87,3 +88,35 @@ def test_jede_gruppe_bekommt_ihre_mail(versand):
     v.lauf("standard")
     v.lauf("andere")
     assert mails == ["eins@example.com", "zwei@example.com"]
+
+
+def test_kopie_steht_nur_im_umschlag(db, monkeypatch):
+    """Der zweite Empfänger bekommt die Mail, steht aber nicht darin."""
+    gesendet = []
+
+    class Smtp:
+        def __init__(self, *_):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def starttls(self, **_):
+            pass
+
+        def login(self, *_):
+            pass
+
+        def sendmail(self, _von, an, inhalt):
+            gesendet.append((an, inhalt))
+
+    monkeypatch.setattr(mailer, "wait_for_slot", lambda *_, **__: None)
+    monkeypatch.setattr(mailer.smtplib, "SMTP", Smtp)
+    config = db.query(models.MailerConfig).first()
+    mailer.send_mail(config, "an@example.com", "Betreff", "<p>Hallo</p>", bcc_address="kopie@example.com")
+    [(an, inhalt)] = gesendet
+    assert an == ["an@example.com", "kopie@example.com"]
+    assert "kopie@example.com" not in inhalt and "\nbcc:" not in inhalt.lower()

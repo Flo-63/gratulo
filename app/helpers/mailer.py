@@ -178,8 +178,6 @@ def send_mail(config: MailerConfig, to_address: str, subject: str, body: str, bc
     msg["Subject"] = subject
     msg["From"] = config.from_address
     msg["To"] = to_address
-    if bcc_address:
-        msg["Bcc"] = bcc_address  # 🟩 Header nur zur Info (nicht für SMTP nötig)
 
     msg_alt = MIMEMultipart("alternative")
     msg.attach(msg_alt)
@@ -193,7 +191,7 @@ def send_mail(config: MailerConfig, to_address: str, subject: str, body: str, bc
 
         recipients = [to_address]
         if bcc_address:
-            recipients.append(bcc_address)  # 🟩 Empfänger explizit ergänzen
+            recipients.append(bcc_address)  # nur im Umschlag, nie in den Kopfzeilen der Mail
 
         if config.use_tls:
             logger.debug(f"📡 Verbinde per STARTTLS mit {config.smtp_host}:{config.smtp_port}")
