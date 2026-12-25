@@ -12,7 +12,9 @@ KIM = {"firstname": "Kim", "lastname": "Beispiel", "email": "kim@example.com", "
 
 
 def token(client, passwort="nur-fuer-tests"):
-    return client.post("/api/auth/api/auth/token", data={"username": "service_api", "password": passwort})
+    return client.post(
+        "/api/auth/api/auth/token", data={"username": "service_api", "password": passwort}
+    )
 
 
 @pytest.fixture
@@ -43,7 +45,9 @@ def test_papierkorb(api):
     pfad = f"{MITGLIEDER}{api('POST', MITGLIEDER, json=KIM).json()['id']}"
     assert api("DELETE", pfad).status_code == 204
     assert api("GET", MITGLIEDER).json() == []
-    assert [m["firstname"] for m in api("GET", MITGLIEDER, params={"deleted": "true"}).json()] == ["Kim"]
+    assert [m["firstname"] for m in api("GET", MITGLIEDER, params={"deleted": "true"}).json()] == [
+        "Kim"
+    ]
     assert api("DELETE", pfad).status_code == api("PUT", pfad, json={}).status_code == 404
     assert api("POST", f"{pfad}/restore").json()["is_deleted"] is False
     assert api("POST", f"{pfad}/restore").status_code == 404
@@ -58,7 +62,9 @@ def test_endgueltig_loeschen(api, db):
     assert api("GET", pfad).status_code == 404
 
 
-@pytest.mark.parametrize("felder", [{"email": "kim"}, {"birthdate": "10.03.1990"}, {"firstname": None}])
+@pytest.mark.parametrize(
+    "felder", [{"email": "kim"}, {"birthdate": "10.03.1990"}, {"firstname": None}]
+)
 def test_ungueltige_angaben(api, db, felder):
     assert api("POST", MITGLIEDER, json={**KIM, **felder}).status_code == 422
     assert db.query(models.Member).count() == 0
@@ -80,13 +86,23 @@ def test_gruppen(api):
 
 
 def test_alle_und_suche(api):
-    for name, mail in [("Zoe", "zoe@example.com"), ("Änne", "aenne@example.com"), ("Weg", "weg@example.com")]:
-        m = api("POST", MITGLIEDER, json={**KIM, "firstname": name, "lastname": name, "email": mail}).json()
+    for name, mail in [
+        ("Zoe", "zoe@example.com"),
+        ("Änne", "aenne@example.com"),
+        ("Weg", "weg@example.com"),
+    ]:
+        m = api(
+            "POST", MITGLIEDER, json={**KIM, "firstname": name, "lastname": name, "email": mail}
+        ).json()
     api("DELETE", f"{MITGLIEDER}{m['id']}")
 
     def namen(pfad, **angaben):
         antwort = api("GET", MITGLIEDER + pfad, params=angaben)
-        return [x["firstname"] for x in antwort.json()] if antwort.status_code == 200 else antwort.status_code
+        return (
+            [x["firstname"] for x in antwort.json()]
+            if antwort.status_code == 200
+            else antwort.status_code
+        )
 
     assert namen("") == ["Änne", "Zoe"]
     assert namen("", deleted="all") == ["Änne", "Weg", "Zoe"]

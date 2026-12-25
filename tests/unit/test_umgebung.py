@@ -27,7 +27,9 @@ def test_datenbank_und_bilder_liegen_ausserhalb():
 
 def test_keine_logdatei():
     logger = [logging.getLogger(), logging.getLogger("audit"), logging.getLogger("csp")]
-    dateien = [h.baseFilename for lg in logger for h in lg.handlers if isinstance(h, logging.FileHandler)]
+    dateien = [
+        h.baseFilename for lg in logger for h in lg.handlers if isinstance(h, logging.FileHandler)
+    ]
     assert [d for d in dateien if PROJEKT in Path(d).parents] == []
 
 

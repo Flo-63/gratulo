@@ -1,16 +1,5 @@
-"""
-===============================================================================
-Project   : gratulo
-Module    : mail_queue.py
-Created   : 15.10.2025
-Author    : Florian
-Purpose   : Mail queue in Redis: every mail goes out once, failures are retried or reported.
+"""Mail queue in Redis: every mail goes out once, failures are retried or reported."""
 
-@docstyle: google
-@language: english
-@voice: imperative
-===============================================================================
-"""
 import json
 import logging
 import threading
@@ -80,11 +69,15 @@ def stop() -> None:
 # Enqueue
 # -----------------------------------------------------------------------------
 def build_mail(
-    to_address: str, subject: str, body: str, bcc_address: str | None = None,
-    job_id: int | None = None, member_id: int | None = None, mail_id: str | None = None,
+    to_address: str,
+    subject: str,
+    body: str,
+    bcc_address: str | None = None,
+    job_id: int | None = None,
+    member_id: int | None = None,
+    mail_id: str | None = None,
 ) -> dict:
-    """
-    Builds a queue entry.
+    """Builds a queue entry.
 
     Args:
         to_address (str): The email address of the primary recipient.
@@ -118,8 +111,7 @@ def enqueue_mails(mails: list[dict]) -> None:
 # Process Queue
 # -----------------------------------------------------------------------------
 def process_mail_queue(max_batch: int = 40) -> None:
-    """
-    Sends waiting mails. Of several processes only one does so at a time.
+    """Sends waiting mails. Of several processes only one does so at a time.
 
     A mail leaves the queue only after the server took it or after it was given up. If the process dies in
     between, the mail is still there.
@@ -129,7 +121,10 @@ def process_mail_queue(max_batch: int = 40) -> None:
     """
     lock = redis_client.lock(LOCK_KEY, timeout=LOCK_SECONDS, blocking=False)
     try:
-        redis_client.set("mailer:next_run_at", (_now() + timedelta(seconds=MAIL_QUEUE_INTERVAL_SECONDS)).isoformat())
+        redis_client.set(
+            "mailer:next_run_at",
+            (_now() + timedelta(seconds=MAIL_QUEUE_INTERVAL_SECONDS)).isoformat(),
+        )
         if not redis_client.llen(MAIL_QUEUE_KEY) or not lock.acquire():
             return
     except RedisError as e:
@@ -156,7 +151,9 @@ def _process(lock, max_batch: int, given_up: dict) -> None:
     with SessionLocal() as db:
         config = db.query(MailerConfig).first()
     if not config:
-        logger.error("[MailQueue] ❌ Keine Mailer-Konfiguration vorhanden – Versand wird übersprungen.")
+        logger.error(
+            "[MailQueue] ❌ Keine Mailer-Konfiguration vorhanden – Versand wird übersprungen."
+        )
         return
 
     attempts = 0
@@ -200,7 +197,9 @@ def _process(lock, max_batch: int, given_up: dict) -> None:
             # Trifft alle Mails: Pause statt weiterer Versuche. Diese hier stellt sich hinten an.
             failures = (paused["failures"] if paused else 0) + 1
             until = (_now() + _pause(failures)).isoformat()
-            redis_client.set(PAUSE_KEY, json.dumps({"until": until, "failures": failures, "error": str(e)}))
+            redis_client.set(
+                PAUSE_KEY, json.dumps({"until": until, "failures": failures, "error": str(e)})
+            )
             logger.error(f"[MailQueue] ❌ {e}, neuer Versuch ab {until} UTC")
             _requeue(raw, {**mail, "error": str(e)})
             return
@@ -211,7 +210,12 @@ def _process(lock, max_batch: int, given_up: dict) -> None:
                 _give_up(raw, mail, error, given_up)
                 continue
             tries = mail.get("attempts", 0) + 1
-            retry = {**mail, "attempts": tries, "error": error, "not_before": (_now() + _pause(tries)).isoformat()}
+            retry = {
+                **mail,
+                "attempts": tries,
+                "error": error,
+                "not_before": (_now() + _pause(tries)).isoformat(),
+            }
             if isinstance(e, MailRejectedError) and e.bcc_sent:
                 retry["bcc"] = None
             logger.warning(f"[MailQueue] ⚠️ Versuch {tries} gescheitert: {error}")
@@ -299,8 +303,7 @@ def _log(status: str, mail: dict, error: str | None = None) -> None:
 # Status
 # -----------------------------------------------------------------------------
 def get_queue_status() -> dict:
-    """
-    Returns the current status of the mail queue.
+    """Returns the current status of the mail queue.
 
     Returns:
         dict: `queued`, `rate_limit_remaining`, `last_sent` (UTC, ISO), `next_run_in` (seconds),
@@ -311,7 +314,9 @@ def get_queue_status() -> dict:
         next_run_in = 0
         next_run_raw = redis_client.get("mailer:next_run_at")
         if next_run_raw:
-            next_run_in = max(int((datetime.fromisoformat(next_run_raw) - _now()).total_seconds()), 0)
+            next_run_in = max(
+                int((datetime.fromisoformat(next_run_raw) - _now()).total_seconds()), 0
+            )
         paused = _read_pause() or {}
         return {
             "queued": redis_client.llen(MAIL_QUEUE_KEY),

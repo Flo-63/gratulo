@@ -1,6 +1,99 @@
-target-version = "py312"
+# Gemeinsame Regeln aus dev-standard; hier steht nur, was Gratulo besonders macht.
+extend = "ruff-standard.toml"
 extend-exclude = ["frontend/static"]
 
-[lint.per-file-ignores]
-# Bandit-Regeln (scripts/sicherheit.sh) in Tests: Werte und Aufrufe sind fest
-"tests/*" = ["S"]
+# Bestand von vor dem 25.12.2026: Beide Listen werden nur kürzer. Wird eine Datei aufgeräumt, entfallen
+# ihre Einträge; neue Dateien kommen nicht hinein.
+[format]
+exclude = [
+    "app/api/auth_api.py",
+    "app/api/docs_api.py",
+    "app/api/groups_api.py",
+    "app/api/members_api.py",
+    "app/core/auth.py",
+    "app/core/constants.py",
+    "app/core/database.py",
+    "app/core/deps.py",
+    "app/core/encryption.py",
+    "app/core/logging.py",
+    "app/core/middleware_fastapi.py",
+    "app/core/models.py",
+    "app/core/rate_limit.py",
+    "app/core/rate_limiter.py",
+    "app/core/schemas.py",
+    "app/helpers/cron_helper.py",
+    "app/helpers/mailer.py",
+    "app/helpers/member_helper.py",
+    "app/helpers/placeholders.py",
+    "app/helpers/security_helper.py",
+    "app/helpers/template_helper.py",
+    "app/htmx/admin_users_htmx.py",
+    "app/htmx/jobs_htmx.py",
+    "app/htmx/members_htmx.py",
+    "app/htmx/templates_htmx.py",
+    "app/main.py",
+    "app/services/auth_service.py",
+    "app/services/group_service.py",
+    "app/services/job_service.py",
+    "app/services/mailer_service.py",
+    "app/services/member_service.py",
+    "app/services/scheduler.py",
+    "app/services/template_service.py",
+    "app/ui/auth_ui.py",
+    "app/ui/jobs_ui.py",
+    "app/ui/legal_ui.py",
+    "app/ui/mailer_config_ui.py",
+    "app/ui/main_ui.py",
+    "app/ui/members_ui.py",
+    "app/ui/templates_ui.py",
+]
+
+[lint.extend-per-file-ignores]
+"tests/*" = ["S105", "S106"]  # feste Werte nur für Tests
+"app/__init__.py" = ["D104"]
+"app/api/__init__.py" = ["D104"]
+"app/api/auth_api.py" = ["D205", "D212", "I001"]
+"app/api/docs_api.py" = ["D205", "D212", "F401", "I001", "UP015"]
+"app/api/groups_api.py" = ["D205", "D212", "F401", "I001"]
+"app/api/members_api.py" = ["D205", "D212", "D415", "I001"]
+"app/core/__init__.py" = ["D104"]
+"app/core/auth.py" = ["D205", "D212", "F401", "I001"]
+"app/core/constants.py" = ["B904", "D205", "D212", "D415", "I001"]
+"app/core/database.py" = ["D205", "D212", "I001"]
+"app/core/deps.py" = ["D205", "D212", "E402", "I001"]
+"app/core/encryption.py" = ["D205", "D212", "I001"]
+"app/core/logging.py" = ["D202", "D205", "D212"]
+"app/core/middleware_fastapi.py" = ["D200", "D205", "D212", "E501", "F401", "I001"]
+"app/core/models.py" = ["D102", "D205", "D212", "F811", "I001", "UP017"]
+"app/core/rate_limit.py" = ["D205", "D212"]
+"app/core/rate_limiter.py" = ["D205", "D212", "D415", "I001"]
+"app/core/schemas.py" = ["D106", "D205", "D212", "F401", "I001", "UP045"]
+"app/helpers/__init__.py" = ["D104"]
+"app/helpers/cron_helper.py" = ["B904", "D205", "D212", "E501"]
+"app/helpers/mailer.py" = ["D202", "D205", "D212", "E501", "I001"]
+"app/helpers/member_helper.py" = ["B904", "D103", "D205", "D212", "E501", "F401", "I001"]
+"app/helpers/placeholders.py" = ["D202", "D205", "D212", "I001"]
+"app/helpers/security_helper.py" = ["D205", "D212", "I001"]
+"app/helpers/template_helper.py" = ["D205", "D212"]
+"app/htmx/__init__.py" = ["D104"]
+"app/htmx/admin_users_htmx.py" = ["D205", "D212", "E501", "F841", "I001"]
+"app/htmx/jobs_htmx.py" = ["D103", "D202", "D205", "D212", "E501", "E712", "F401", "I001", "UP017"]
+"app/htmx/members_htmx.py" = ["D103", "D205", "D212", "D417", "E501", "E712", "F841", "I001", "UP045"]
+"app/htmx/templates_htmx.py" = ["B904", "D205", "D212", "E501", "F401", "I001"]
+"app/main.py" = ["D101", "D102", "D200", "D202", "D205", "D212", "F401", "I001"]
+"app/services/auth_service.py" = ["B904", "D205", "D212", "D415", "F401", "I001", "UP006", "UP035"]
+"app/services/group_service.py" = ["D205", "D212", "D415", "E712", "F401", "I001"]
+"app/services/job_service.py" = ["B904", "D103", "D205", "D212", "E501", "I001", "UP017"]
+"app/services/mailer_service.py" = ["D202", "D205", "D212", "E501", "E712", "I001", "UP017"]
+"app/services/member_service.py" = ["B904", "D202", "D205", "D212", "D415", "E501", "E712", "I001"]
+"app/services/oauth_service.py" = ["B904", "D205", "D212"]
+"app/services/scheduler.py" = ["D200", "D205", "D212", "E501", "I001", "UP045"]
+"app/services/template_service.py" = ["D205", "D212", "I001"]
+"app/ui/__init__.py" = ["D104"]
+"app/ui/auth_ui.py" = ["D202", "D205", "D212", "I001"]
+"app/ui/jobs_ui.py" = ["D103", "D205", "D212", "E402", "F401", "I001"]
+"app/ui/legal_ui.py" = ["D205", "D212", "D415", "I001"]
+"app/ui/mailer_config_ui.py" = ["D103", "D205", "D212", "F401", "F821", "I001"]
+"app/ui/main_ui.py" = ["D205", "D212", "F401", "I001"]
+"app/ui/members_ui.py" = ["D205", "D212", "I001"]
+"app/ui/templates_ui.py" = ["D205", "D212", "E501", "I001"]

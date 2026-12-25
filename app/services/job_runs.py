@@ -69,7 +69,9 @@ def run_all_due() -> None:
     from app.core.database import SessionLocal
 
     with SessionLocal() as db:
-        job_ids = [job_id for (job_id,) in db.query(models.MailerJob.id).order_by(models.MailerJob.id)]
+        job_ids = [
+            job_id for (job_id,) in db.query(models.MailerJob.id).order_by(models.MailerJob.id)
+        ]
     for job_id in job_ids:
         run_due(job_id)
 
@@ -86,7 +88,9 @@ def run_due(job_id: int, now: datetime | None = None) -> None:
             _run_due(db, job_id, now or datetime.now(UTC))
         except Exception as e:
             db.rollback()
-            logger.error(f"❌ Mailer-Job {job_id} nicht gelaufen, neuer Versuch folgt: {type(e).__name__}")
+            logger.error(
+                f"❌ Mailer-Job {job_id} nicht gelaufen, neuer Versuch folgt: {type(e).__name__}"
+            )
             logger.debug(f"Details zu Job {job_id}: {e}", exc_info=True)
 
 
@@ -116,16 +120,22 @@ def _run_due(db: Session, job_id: int, now: datetime) -> None:
     # Nachgeholt wird nur am selben Tag, ein Glückwunsch kommt nicht verspätet. Die Stunde fängt den Lauf
     # kurz vor Mitternacht auf.
     today = now.astimezone(LOCAL_TZ).date()
-    current = [t for t in times if t.astimezone(LOCAL_TZ).date() == today or now - t < timedelta(hours=1)]
+    current = [
+        t for t in times if t.astimezone(LOCAL_TZ).date() == today or now - t < timedelta(hours=1)
+    ]
     missed = sorted({t.astimezone(LOCAL_TZ).date() for t in times if t not in current})
     if missed:
         days = ", ".join(d.strftime("%d.%m.%Y") for d in missed[-10:])
-        logger.warning(f"⚠️ Mailer-Job {job_id} ist an {len(missed)} Tagen nicht gelaufen, zuletzt {missed[-1]}")
+        logger.warning(
+            f"⚠️ Mailer-Job {job_id} ist an {len(missed)} Tagen nicht gelaufen, zuletzt {missed[-1]}"
+        )
         db.add(models.MailerJobLog(
             job_id=job_id, logical_date=missed[-1], status="missed", mails_sent=0, errors_count=0,
             details=f"Gratulo war zur geplanten Zeit nicht bereit: {'… ' if len(missed) > 10 else ''}{days}",
         ))  # fmt: skip
     if current:
         due = current[-1]
-        run_mailer_job(db, job_id, due.astimezone(LOCAL_TZ).date(), run_id=f"{job_id}:{due:%Y%m%d%H%M%S}")
+        run_mailer_job(
+            db, job_id, due.astimezone(LOCAL_TZ).date(), run_id=f"{job_id}:{due:%Y%m%d%H%M%S}"
+        )
     db.commit()

@@ -9,8 +9,12 @@ dateien = [
     ".claude/skills/phase/SKILL.md",
     ".claude/skills/phasen/SKILL.md",
     ".github/workflows/sicherheit.yml",
+    "docs/CODE-UND-DOKU.md",
     "docs/REGELN.md",
+    "ruff-standard.toml",
     "scripts/sicherheit.sh",
+    "scripts/testlauf.py",
+    "scripts/tests.sh",
     "tests/unit/test_standard.py",
 ]
 

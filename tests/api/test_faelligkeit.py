@@ -36,7 +36,10 @@ def auftrag(db, mitglied, redis):
 
 def protokoll(db):
     db.expire_all()
-    return [(z.status, z.logical_date.day) for z in db.query(models.MailerJobLog).order_by(models.MailerJobLog.id)]
+    return [
+        (z.status, z.logical_date.day)
+        for z in db.query(models.MailerJobLog).order_by(models.MailerJobLog.id)
+    ]
 
 
 def eingereiht():
@@ -133,7 +136,11 @@ def test_auftrag_aus_einer_aelteren_version(db, auftrag):
 def test_zeitumstellung():
     trigger = job_runs.build_trigger(models.MailerJob(cron="30 7 * * *"))
     zeiten = job_runs.due_times(trigger, um(27, 12), um(30, 12))
-    assert [z.astimezone(BERLIN).strftime("%d %H:%M") for z in zeiten] == ["28 07:30", "29 07:30", "30 07:30"]
+    assert [z.astimezone(BERLIN).strftime("%d %H:%M") for z in zeiten] == [
+        "28 07:30",
+        "29 07:30",
+        "30 07:30",
+    ]
 
 
 def test_neuer_oder_geaenderter_zeitplan_holt_nichts_nach(db, aufraeumen):

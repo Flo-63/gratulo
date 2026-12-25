@@ -1,0 +1,27 @@
+# Gemeinsame ruff-Einstellungen aus dev-standard: nicht im Projekt ändern.
+# Einbinden: extend = "ruff-standard.toml"; Eigenes unter extend-per-file-ignores und extend-ignore.
+line-length = 100
+target-version = "py312"
+
+[lint]
+# S = Bandit-Regeln: jeder Fund wird behoben oder an der Stelle begründet
+# D = Docstrings im Google-Stil; Args/Returns/Raises vollständig, wo es sie gibt
+select = ["E", "F", "I", "UP", "B", "S", "D"]
+# __init__ und magische Methoden erklärt der Docstring der Klasse
+ignore = ["D105", "D107"]
+
+[lint.pydocstyle]
+convention = "google"
+
+[lint.pycodestyle]
+max-line-length = 112  # ruff format bricht bei 100 um; mehr nur in Blöcken mit „fmt: skip“
+
+[lint.flake8-bugbear]
+# FastAPI-Abhängigkeiten als Standardwerte sind so vorgesehen; ohne FastAPI wirkungslos
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Form", "fastapi.Query", "fastapi.Body", "fastapi.File"]
+
+[lint.per-file-ignores]
+# Tests: assert ist dort Absicht; Unterprozesse nur mit eigenen, festen Werten
+"tests/*" = ["S101", "S603", "S607", "D"]
+# Von Alembic erzeugt; upgrade/downgrade erklärt der Modulkopf
+"migrations/*" = ["E501", "D"]

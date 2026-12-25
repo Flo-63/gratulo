@@ -21,8 +21,25 @@ else
   uvx --quiet "$RUFF" check --select S . || fehler=1
 fi
 
+# Prüfsummen in standard.lock sind keine Geheimnisse, sehen hinter einem Namen mit „API“ aber so aus.
+# Ausgenommen ist nur diese Datei UND nur die Form "Datei.Endung": "64 Hex-Zeichen"; die Standardregeln
+# bleiben. Eine .gitleaks.toml des Projekts hat Vorrang, .gitleaksignore gilt immer.
+GITLEAKS_EINSTELLUNG=$(cat <<'TOML'
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Prüfsummen gemeinsamer Dateien in standard.lock"
+condition = "AND"
+regexTarget = "line"
+paths = ['''^standard\.lock$''']
+regexes = ['''^\s*"[\w./-]+\.[A-Za-z0-9]+": "[0-9a-f]{64}",?\s*$''']
+TOML
+)
+
 if command -v gitleaks >/dev/null; then
   melden "gitleaks (Git-Historie)"
+  [ -f .gitleaks.toml ] || export GITLEAKS_CONFIG_TOML="$GITLEAKS_EINSTELLUNG"
   gitleaks git . --no-banner --redact || fehler=1
 else
   melden "gitleaks nicht installiert – nur in der CI geprüft"

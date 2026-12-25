@@ -34,7 +34,12 @@ class FakeRedis:
 @pytest.fixture
 def limiter(client, monkeypatch):
     redis = FakeRedis()
-    for name, wert in {"redis": redis, "prefix": "test", "lua_sha": "sha", "identifier": client_identifier}.items():
+    for name, wert in {
+        "redis": redis,
+        "prefix": "test",
+        "lua_sha": "sha",
+        "identifier": client_identifier,
+    }.items():
         monkeypatch.setattr(FastAPILimiter, name, wert)
     if FastAPILimiter.http_callback is None:
         from fastapi_limiter import http_default_callback
@@ -71,7 +76,9 @@ def konto(db):
 def erster_schritt(client, user, ip):
     client.cookies.clear()
     antwort = client.post(
-        "/login", data={"email": user.username, "password": PASSWORT}, headers={"X-Forwarded-For": ip}
+        "/login",
+        data={"email": user.username, "password": PASSWORT},
+        headers={"X-Forwarded-For": ip},
     )
     assert antwort.headers["location"] == "/2fa-verify"
 
@@ -83,7 +90,9 @@ def code(client, wert, ip):
 def test_anmeldung_zaehlt_je_adresse(client, limiter):
     def anmelden(ip):
         return client.post(
-            "/login", data={"email": "a@example.test", "password": "falsch"}, headers={"X-Forwarded-For": ip}
+            "/login",
+            data={"email": "a@example.test", "password": "falsch"},
+            headers={"X-Forwarded-For": ip},
         ).status_code
 
     assert [anmelden("192.0.2.1") for _ in range(6)] == [401] * 5 + [429]
@@ -102,7 +111,9 @@ def test_zweiter_faktor_zaehlt_je_konto(client, limiter, konto):
     assert int(antwort.headers["retry-after"]) > 0
 
     erster_schritt(client, anderes, "192.0.2.50")
-    assert code(client, pyotp.TOTP(anderes.totp_secret).now(), "192.0.2.50").headers["location"] == "/"
+    assert (
+        code(client, pyotp.TOTP(anderes.totp_secret).now(), "192.0.2.50").headers["location"] == "/"
+    )
 
 
 def test_zweiter_faktor_ohne_begrenzer(client, konto, monkeypatch):

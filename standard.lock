@@ -1,13 +1,17 @@
 {
-  "version": "0.2.1",
+  "version": "0.6.1",
   "dateien": {
     ".claude/skills/branch-phase/SKILL.md": "c89a7bfe283556851acd6dd9ee8c6a95d0f3112d45c872ae1ca0f56c4fdc9d14",
     ".claude/skills/feedback/SKILL.md": "0e14bde7dd4b76dfcaaecd02bb9a87b6c57c70cc77e130c72777c2208383d0e3",
     ".claude/skills/phase/SKILL.md": "56dfbca70d63299c1f7f896bcc55ef5346df760cba50975871b40ca634af2c63",
     ".claude/skills/phasen/SKILL.md": "55612a586aef1c36343665534f41db6ec7e450198d3088ecd204f92f1bc1374f",
-    ".github/workflows/sicherheit.yml": "1df2895f3ee5872964724ea377265f34e913849db7a9c1f84de9e373fd76f150",
-    "docs/REGELN.md": "425216d63ab5aa9be75ab57bce184133197dfcc80722cd81235f0214ca9a83e7",
-    "scripts/sicherheit.sh": "fadf3191c5ee278d10931c1aa393b2315051753e25838a428656232a47151534",
-    "tests/unit/test_standard.py": "50ce8d63b02d87d0e7565f82af9cb546f8a4647e54fdc8c73fe9b4b075b7176c"
+    ".github/workflows/sicherheit.yml": "eb3f81e1fbdb55506cfb4a3071a203cac78965c9065070561fa4a39945d3c51c",
+    "docs/CODE-UND-DOKU.md": "d8caf3f65fd4d675020159ddff5b57ba09770f57e08692bcf863b44fbe332d8d",
+    "docs/REGELN.md": "8a4754a2325728c779bdf057c41159f8fa2259b4215bf771648027c9c522b2df",
+    "ruff-standard.toml": "6a3c8bfffe239963262ec608713baff8586e0fe089f6562d1eafbdba6dcabde2",
+    "scripts/sicherheit.sh": "37b791d6ffd964b5935d6cbcea311d4aeb6a1ba6a811f8b43f88ccb3572a2baf",
+    "scripts/testlauf.py": "7850c86ece8b5dd71c5004cac954d9668d3383fbe8098963e6d1dfa70d223f94",
+    "scripts/tests.sh": "38c6a18b004561a6dd8533594df7d3f46ab015ecbdd3da3d0c38b7e1e5cc1e04",
+    "tests/unit/test_standard.py": "f1dbf25133149a1af67629425eedf6cebf9354c79d045f9fa066d17a699544a5"
   }
 }

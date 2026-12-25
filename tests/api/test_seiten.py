@@ -25,7 +25,11 @@ def test_bearbeiten_zeigt_den_bestand(angemeldet, db, mitglied):
     m = mitglied("Kim")
     vorlage = db.query(models.Template).first()
     job = models.MailerJob(
-        name="Auftrag eins", template_id=vorlage.id, selection="all", cron="0 7 * * *", group_id=m.group_id
+        name="Auftrag eins",
+        template_id=vorlage.id,
+        selection="all",
+        cron="0 7 * * *",
+        group_id=m.group_id,
     )
     db.add(job)
     db.commit()
@@ -37,12 +41,16 @@ def test_bearbeiten_zeigt_den_bestand(angemeldet, db, mitglied):
 
 
 def test_vorlage_anlegen_aendern_loeschen(angemeldet, db):
-    antwort = angemeldet.post("/htmx/templates/", data={"name": " Gruß ", "content_html": "<p>{{Vorname}}</p>"})
+    antwort = angemeldet.post(
+        "/htmx/templates/", data={"name": " Gruß ", "content_html": "<p>{{Vorname}}</p>"}
+    )
     assert (antwort.status_code, antwort.headers["HX-Redirect"]) == (204, "/templates")
     v = db.query(models.Template).filter_by(name="Gruß").one()
     assert angemeldet.post("/htmx/templates/", data={"name": "Gruß"}).status_code == 400
     assert angemeldet.post("/htmx/templates/", data={"name": " "}).status_code == 400
-    angemeldet.post("/htmx/templates/", data={"id": v.id, "name": "Neu", "content_html": "<p>x</p>"})
+    angemeldet.post(
+        "/htmx/templates/", data={"id": v.id, "name": "Neu", "content_html": "<p>x</p>"}
+    )
     db.refresh(v)
     assert (v.name, v.content_html) == ("Neu", "<p>x</p>")
     assert angemeldet.delete(f"/htmx/templates/{v.id}").status_code == 204

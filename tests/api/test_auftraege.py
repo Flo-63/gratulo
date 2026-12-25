@@ -104,7 +104,9 @@ def test_einmalig_gilt_in_ortszeit(senden, db):
     assert senden(mode="once", once_at=f"{tag}T09:15", selection="all").status_code == 200
     [job] = auftraege(db)
     assert job.cron is None
-    assert geplant(job).next_run_time.astimezone(BERLIN).strftime("%Y-%m-%dT%H:%M") == f"{tag}T09:15"
+    assert (
+        geplant(job).next_run_time.astimezone(BERLIN).strftime("%Y-%m-%dT%H:%M") == f"{tag}T09:15"
+    )
 
 
 def test_vergangener_zeitpunkt_laeuft_nicht(senden, db):
@@ -112,7 +114,10 @@ def test_vergangener_zeitpunkt_laeuft_nicht(senden, db):
     [job] = auftraege(db)
     assert geplant(job)
     # Auch der alte, regelmäßige Zeitplan ist dann weg
-    assert senden(id=job.id, mode="once", once_at="2020-01-01T09:15", selection="all").status_code == 200
+    assert (
+        senden(id=job.id, mode="once", once_at="2020-01-01T09:15", selection="all").status_code
+        == 200
+    )
     assert geplant(job) is None
 
 
@@ -123,7 +128,8 @@ def test_alle_gruppen(senden, db):
 
 @pytest.mark.parametrize("felder", [
     {"name": "  "}, {"template_id": "x"}, {"selection": "unbekannt"}, {"mode": "nie"}, {"time": None},
-    {"group_id": "all", "selection": "date1"}, {"mode": "once", "once_at": None}, {"mode": "once", "once_at": "morgen"},
+    {"group_id": "all", "selection": "date1"},
+    {"mode": "once", "once_at": None}, {"mode": "once", "once_at": "morgen"},
 ])  # fmt: skip
 def test_ungueltige_angaben(senden, db, felder):
     assert senden(**felder).status_code == 400
@@ -171,7 +177,9 @@ def test_protokoll_leeren(senden, angemeldet, db):
     assert db.query(models.MailerJobLog).count() == 0 and len(auftraege(db)) == 1
 
 
-@pytest.mark.parametrize(("methode", "pfad"), [("GET", "/logs"), ("DELETE", "/logs"), ("DELETE", "")])
+@pytest.mark.parametrize(
+    ("methode", "pfad"), [("GET", "/logs"), ("DELETE", "/logs"), ("DELETE", "")]
+)
 def test_unbekannter_auftrag(angemeldet, methode, pfad):
     assert angemeldet.request(methode, f"/htmx/jobs/4711{pfad}").status_code == 404
 

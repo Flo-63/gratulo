@@ -19,10 +19,19 @@ from sqlalchemy.engine import make_url
 ORDNER = Path(tempfile.mkdtemp(prefix="gratulo-test-"))
 DB_URL = os.environ.get("TEST_DB_URL") or f"sqlite:///{ORDNER}/test.db"
 if "test" not in (make_url(DB_URL).database or ""):
-    raise RuntimeError("TEST_DB_URL: Der Name der Datenbank muss „test“ enthalten, die Tests löschen darin.")
+    raise RuntimeError(
+        "TEST_DB_URL: Der Name der Datenbank muss „test“ enthalten, die Tests löschen darin."
+    )
+
+if os.environ.get("TEST_DB_URL") and os.environ.get("PYTEST_XDIST_WORKER"):
+    raise RuntimeError(
+        "TEST_DB_URL geht nicht parallel: ohne „-n“ starten oder scripts/tests.sh stufe container."
+    )
 
 # Vor dem ersten Import der App: Sie liest ihre Einstellungen beim Laden der Module.
-for name in [n for n in os.environ if n.startswith(("LABEL_", "MAILER_", "LOCAL_TZ", "CLUB_", "BASE_URL"))]:
+for name in [
+    n for n in os.environ if n.startswith(("LABEL_", "MAILER_", "LOCAL_TZ", "CLUB_", "BASE_URL"))
+]:
     del os.environ[name]
 os.environ.update(
     APP_SECRET=Fernet.generate_key().decode(),
@@ -106,7 +115,13 @@ def aufraeumen(db):
     db.rollback()
     for (nummer,) in db.query(models.MailerJob.id).all():
         scheduler.unschedule(nummer)
-    for modell in (models.MailerJobLog, models.MailerJobRun, models.MailerJob, models.Member, models.AdminUser):
+    for modell in (
+        models.MailerJobLog,
+        models.MailerJobRun,
+        models.MailerJob,
+        models.Member,
+        models.AdminUser,
+    ):
         db.query(modell).delete()
     db.query(models.Group).filter(models.Group.id.notin_([standard, SYSTEM_GROUP_ID_ALL])).delete()
     db.query(models.Group).filter_by(id=standard).update({"name": "Standard", "is_default": True})

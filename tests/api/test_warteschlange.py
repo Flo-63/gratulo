@@ -52,7 +52,9 @@ def einreihen(*namen, **angaben):
 
 @pytest.fixture
 def auftrag(db, aufraeumen):
-    job = models.MailerJob(name="Probe", template_id=db.query(models.Template).first().id, selection="date1")
+    job = models.MailerJob(
+        name="Probe", template_id=db.query(models.Template).first().id, selection="date1"
+    )
     db.add(job)
     db.commit()
     return job
@@ -124,20 +126,35 @@ def test_abstaende_wachsen_und_nach_einem_tag_ist_schluss(versand, redis, db, au
     assert 20 < len(versand.versuche) < 35
     assert redis.llen(SCHLANGE) == 0
     [(status, anzahl, text)] = protokoll(db)
-    assert (status, anzahl) == ("not_delivered", 1) and "24 Stunden" in text and "(450)" in text and "#7" in text
+    assert (
+        (status, anzahl) == ("not_delivered", 1)
+        and "24 Stunden" in text
+        and "(450)" in text
+        and "#7" in text
+    )
 
 
-def test_unbekanntes_postfach_wird_sofort_gemeldet(versand, redis, db, auftrag, angemeldet, mitglied):
+def test_unbekanntes_postfach_wird_sofort_gemeldet(
+    versand, redis, db, auftrag, angemeldet, mitglied
+):
     kim = mitglied("Kim")
-    versand.fehler |= {f"{n}@example.com": MailRejectedError(550, permanent=True) for n in ("a", "b")}
+    versand.fehler |= {
+        f"{n}@example.com": MailRejectedError(550, permanent=True) for n in ("a", "b")
+    }
     einreihen("a", job_id=auftrag.id, member_id=kim.id)
     einreihen("b", job_id=auftrag.id, member_id=4711)
     einreihen("c", job_id=auftrag.id)
     mail_queue.process_mail_queue()
     assert versand.an() == ["c"] and redis.llen(SCHLANGE) == 0
-    assert protokoll(db) == [("not_delivered", 2, f"Vom Mailserver abgelehnt (550): #{kim.id}, #4711")]
+    assert protokoll(db) == [
+        ("not_delivered", 2, f"Vom Mailserver abgelehnt (550): #{kim.id}, #4711")
+    ]
     seite = angemeldet.get(f"/htmx/jobs/{auftrag.id}/logs").text
-    assert "2 Mails nicht zugestellt" in seite and "Kim Beispiel" in seite and "gelöschtes Mitglied #4711" in seite
+    assert (
+        "2 Mails nicht zugestellt" in seite
+        and "Kim Beispiel" in seite
+        and "gelöschtes Mitglied #4711" in seite
+    )
 
 
 def test_kopie_geht_beim_naechsten_versuch_nicht_noch_einmal(versand):
@@ -151,7 +168,9 @@ def test_kopie_geht_beim_naechsten_versuch_nicht_noch_einmal(versand):
 
 def test_gestoerter_mailserver(versand, redis, angemeldet):
     """Ein Versuch je Pause statt einer je Mail, und danach geht alles hinaus."""
-    versand.fehler = {f"{n}@example.com": MailserverError("Mailserver: TimeoutError") for n in "abc"}
+    versand.fehler = {
+        f"{n}@example.com": MailserverError("Mailserver: TimeoutError") for n in "abc"
+    }
     einreihen("a", "b", "c")
     for _ in range(60):
         versand.spaeter(minutes=2)

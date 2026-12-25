@@ -64,7 +64,9 @@ def test_alle_gruppen(db, auftrag, mitglied, mails):
 
 
 def test_betreff_kopie_und_text(db, auftrag, mitglied, mails):
-    vorlage = models.Template(name="Gruß", content_html="<p>{{Anrede}} {{Vorname}}, {{years}} Jahre!</p>")
+    vorlage = models.Template(
+        name="Gruß", content_html="<p>{{Anrede}} {{Vorname}}, {{years}} Jahre!</p>"
+    )
     db.add(vorlage)
     db.commit()
     mitglied("Kim", gender="w")
@@ -88,7 +90,9 @@ def test_runder_geburtstag(db, auftrag, mitglied, mails, jahrgang, text):
     db.add_all([rund, normal])
     db.commit()
     mitglied(birthdate=date(jahrgang, 3, 10))
-    mailer_service.run_mailer_job(db, auftrag(template_id=normal.id, round_template_id=rund.id).id, HEUTE)
+    mailer_service.run_mailer_job(
+        db, auftrag(template_id=normal.id, round_template_id=rund.id).id, HEUTE
+    )
     assert mails[0]["body"] == text
 
 
@@ -98,7 +102,12 @@ def test_protokoll(db, auftrag, mitglied, mails):
     job = auftrag()
     mailer_service.run_mailer_job(db, job.id, HEUTE)
     [zeile] = protokoll(db, job)
-    assert (zeile.status, zeile.mails_sent, zeile.errors_count, zeile.logical_date) == ("ok", 2, 0, HEUTE)
+    assert (zeile.status, zeile.mails_sent, zeile.errors_count, zeile.logical_date) == (
+        "ok",
+        2,
+        0,
+        HEUTE,
+    )
 
 
 @pytest.mark.parametrize(("defekt", "status", "zahlen"), [

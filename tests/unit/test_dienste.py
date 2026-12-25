@@ -19,7 +19,9 @@ def token(**mehr):
 
 
 def test_token_gilt():
-    assert auth_service.verify_token(auth_service.create_access_token("service_api")) == "service_api"
+    assert (
+        auth_service.verify_token(auth_service.create_access_token("service_api")) == "service_api"
+    )
 
 
 @pytest.mark.parametrize("kaputt", [
@@ -28,7 +30,7 @@ def test_token_gilt():
     jwt.encode(token(), "x" * 40, ALGORITHM),
     jwt.encode(token(), None, algorithm="none"),
     "kein-token",
-])  # fmt: skip
+], ids=["abgelaufen", "anderer Benutzer", "anderer Schluessel", "ohne Signatur", "kein Token"])  # fmt: skip
 def test_ungueltige_token_abgelehnt(kaputt):
     with pytest.raises(HTTPException) as e:
         auth_service.verify_token(kaputt)
@@ -48,7 +50,9 @@ def csv(inhalt: str) -> UploadFile:
 @pytest.mark.parametrize("trenner", [";", ","])
 def test_csv_mit_beiden_trennzeichen(trenner):
     zeilen = member_service.parse_csv(
-        csv(f"Vorname{trenner}Nachname{trenner}Email\nÄnne{trenner}Beispiel{trenner}a@example.test\n")
+        csv(
+            f"Vorname{trenner}Nachname{trenner}Email\nÄnne{trenner}Beispiel{trenner}a@example.test\n"
+        )
     )
     assert len(zeilen) == 1
     assert "Änne" in zeilen[0].values() and "a@example.test" in zeilen[0].values()

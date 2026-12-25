@@ -41,7 +41,9 @@ def anmelden(client, adresse):
     return client.post("/login", data={"email": adresse, "password": PASSWORT}).headers["location"]
 
 
-SCHREIBWEISEN = pytest.mark.parametrize("schreibweise", [str, str.upper, str.title, lambda a: f"  {a} "])
+SCHREIBWEISEN = pytest.mark.parametrize(
+    "schreibweise", [str, str.upper, str.title, lambda a: f"  {a} "]
+)
 
 
 @SCHREIBWEISEN

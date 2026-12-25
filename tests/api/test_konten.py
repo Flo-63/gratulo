@@ -25,7 +25,9 @@ def browser(client):
 @pytest.fixture
 def admin(db):
     def _admin(name="admin@example.com", **felder):
-        user = models.AdminUser(username=name, password_hash=set_password(PASSWORT), **{"is_active": True, **felder})
+        user = models.AdminUser(
+            username=name, password_hash=set_password(PASSWORT), **{"is_active": True, **felder}
+        )
         db.add(user)
         db.commit()
         return user
@@ -94,7 +96,10 @@ def test_administrator_anlegen_und_aendern(angemeldet, db):
     user = db.query(models.AdminUser).one()
     assert user.username == "neu@example.com" and verify_password(PASSWORT, user.password_hash)
     # Ohne neues Passwort bleibt das alte
-    angemeldet.post(f"{ADMINS}/save", data={"user_id": user.id, "username": "anders@example.com", "is_active": "true"})
+    angemeldet.post(
+        f"{ADMINS}/save",
+        data={"user_id": user.id, "username": "anders@example.com", "is_active": "true"},
+    )
     db.refresh(user)
     assert user.username == "anders@example.com" and verify_password(PASSWORT, user.password_hash)
     assert angemeldet.get(f"{ADMINS}/{user.id}/edit").status_code == 200
@@ -112,12 +117,15 @@ def test_administrator_loeschen(angemeldet, admin, db):
 def test_zweiten_faktor_einrichten_und_abschalten(angemeldet, admin, db):
     user = admin()
     antwort = angemeldet.post(f"{ADMINS}/save", data={
-        "user_id": user.id, "username": user.username, "is_active": "true", "is_2fa_enabled": "true"})  # fmt: skip
+        "user_id": user.id, "username": user.username,
+        "is_active": "true", "is_2fa_enabled": "true"})  # fmt: skip
     assert "data:image/png;base64," in antwort.text
     db.refresh(user)
     assert user.is_2fa_enabled and user.totp_secret
     code = pyotp.TOTP(user.totp_secret).now()
-    assert angemeldet.post(f"{ADMINS}/{user.id}/2fa-verify", data={"token": code}).status_code == 200
+    assert (
+        angemeldet.post(f"{ADMINS}/{user.id}/2fa-verify", data={"token": code}).status_code == 200
+    )
     assert angemeldet.post(f"{ADMINS}/{user.id}/2fa-verify", data={"token": "x"}).status_code == 401
     assert angemeldet.post(f"{ADMINS}/{user.id}/disable-2fa").status_code == 200
     db.refresh(user)
@@ -134,7 +142,9 @@ def google(browser, db, monkeypatch):
     db.commit()
     antwort = {"email": "chef@example.com", "email_verified": True}
     codes = []
-    monkeypatch.setattr(oauth_service, "fetch_userinfo", lambda _c, code: codes.append(code) or antwort)
+    monkeypatch.setattr(
+        oauth_service, "fetch_userinfo", lambda _c, code: codes.append(code) or antwort
+    )
 
     class Google:
         person, eingeloest = antwort, codes
@@ -192,7 +202,10 @@ def test_google_nicht_eingerichtet(browser):
 def test_grossbuchstaben_im_namen(browser, admin, angemeldet, db):
     admin("Chef@Example.com")
     assert anmelden(browser, "chef@example.com").headers["location"] == "/"
-    angemeldet.post(f"{ADMINS}/save", data={"username": "Neu@Example.com", "password": PASSWORT, "is_active": "true"})
+    angemeldet.post(
+        f"{ADMINS}/save",
+        data={"username": "Neu@Example.com", "password": PASSWORT, "is_active": "true"},
+    )
     assert db.query(models.AdminUser).filter_by(username="neu@example.com").count() == 1
 
 
@@ -204,7 +217,9 @@ def test_grossbuchstaben_mit_rechten(browser, admin):
 
 def test_name_nur_einmal(angemeldet, admin, db):
     admin()
-    antwort = angemeldet.post(f"{ADMINS}/save", data={"username": "ADMIN@example.com", "password": PASSWORT})
+    antwort = angemeldet.post(
+        f"{ADMINS}/save", data={"username": "ADMIN@example.com", "password": PASSWORT}
+    )
     assert antwort.status_code == 400 and "vergeben" in antwort.json()["detail"]
     assert db.query(models.AdminUser).count() == 1
 
@@ -223,4 +238,7 @@ def test_abgewaehlter_faktor_vergisst_das_geheimnis(angemeldet, admin, db):
     angemeldet.post(f"{ADMINS}/save", data=daten)
     db.refresh(user)
     assert not user.is_2fa_enabled and user.totp_secret is None
-    assert "data:image/png" in angemeldet.post(f"{ADMINS}/save", data={**daten, "is_2fa_enabled": "true"}).text
+    assert (
+        "data:image/png"
+        in angemeldet.post(f"{ADMINS}/save", data={**daten, "is_2fa_enabled": "true"}).text
+    )

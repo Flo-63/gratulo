@@ -30,7 +30,9 @@ def heute(monkeypatch):
     monkeypatch.setattr(placeholders, "datetime", Uhr)
 
 
-@pytest.mark.parametrize("schreibweise", ["{{Vorname}}", "{{ Vorname }}", "{{vorname}}", "{{ vorname }}"])
+@pytest.mark.parametrize(
+    "schreibweise", ["{{Vorname}}", "{{ Vorname }}", "{{vorname}}", "{{ vorname }}"]
+)
 def test_schreibweisen(schreibweise):
     assert resolve_placeholders(f"Hallo {schreibweise}!", person()) == "Hallo Änne!"
 
@@ -47,7 +49,10 @@ def test_anrede(geschlecht, erwartet):
 
 
 def test_daten_und_jahre(heute):
-    vorlage = "{{Geburtstag}} {{Geburtstagsnummer}} {{GeburtstagNummer}} {{Eintritt}} {{Eintrittsnummer}} {{Nachname}}"
+    vorlage = (
+        "{{Geburtstag}} {{Geburtstagsnummer}} {{GeburtstagNummer}} "
+        "{{Eintritt}} {{Eintrittsnummer}} {{Nachname}}"
+    )
     assert resolve_placeholders(vorlage, person()) == "10.03.1990 37 37 20.05.2010 16 Beispiel"
 
 
@@ -91,7 +96,8 @@ def smtp(monkeypatch):
 
 def konfiguration(**felder):
     return SimpleNamespace(**{
-        "smtp_host": "smtp.example.com", "smtp_port": 587, "smtp_user": "konto", "smtp_password": "nur-fuer-tests",
+        "smtp_host": "smtp.example.com", "smtp_port": 587,
+        "smtp_user": "konto", "smtp_password": "nur-fuer-tests",
         "use_tls": True, "from_address": "verein@example.com", **felder,
     })  # fmt: skip
 
@@ -110,7 +116,10 @@ def test_starttls_vor_der_anmeldung(smtp):
 
 def test_ssl_und_ohne_anmeldung(smtp):
     mailer.send_mail(
-        konfiguration(use_tls=False, smtp_port=465, smtp_user="-", smtp_password="-"), "an@example.com", "B", "<p>x</p>"
+        konfiguration(use_tls=False, smtp_port=465, smtp_user="-", smtp_password="-"),
+        "an@example.com",
+        "B",
+        "<p>x</p>",
     )
     assert smtp[0] == ("SSL", "smtp.example.com", 465)
     assert smtp[1][0] == "mail"
@@ -151,6 +160,7 @@ class Mailserver:
     def _bedienen(self):
         leitung, _ = self.lauscher.accept()
         with leitung, leitung.makefile("rb") as eingang:
+
             def sagen(text):
                 leitung.sendall(f"{text}\r\n".encode())
 
@@ -183,7 +193,8 @@ def senden(config, kopie=None):
 
 
 @pytest.mark.parametrize("antworten", [
-    {"MAIL": "SCHWEIGEN"}, {"MAIL": "550 Absender unbekannt"}, {"DATA": "421 bitte spaeter"}, {"EHLO": "SCHWEIGEN"},
+    {"MAIL": "SCHWEIGEN"}, {"MAIL": "550 Absender unbekannt"}, {"DATA": "421 bitte spaeter"},
+    {"EHLO": "SCHWEIGEN"},
 ])  # fmt: skip
 def test_stoerung_des_mailservers(ohne_tls, antworten):
     with Mailserver(**antworten) as config, pytest.raises(mailer.MailserverError):
@@ -203,7 +214,10 @@ def test_eine_mail_abgelehnt(ohne_tls, antworten, endgueltig):
 def test_kopie_und_empfaenger_zaehlen_einzeln(ohne_tls):
     with Mailserver(KOPIE="550 kein Postfach") as config:
         senden(config, "kopie@example.com")
-    with Mailserver(RCPT="450 spaeter", KOPIE="250 gut") as config, pytest.raises(mailer.MailRejectedError) as fehler:
+    with (
+        Mailserver(RCPT="450 spaeter", KOPIE="250 gut") as config,
+        pytest.raises(mailer.MailRejectedError) as fehler,
+    ):
         senden(config, "kopie@example.com")
     assert fehler.value.bcc_sent
 
@@ -215,10 +229,14 @@ def test_angenommen_bleibt_angenommen(ohne_tls, abschied):
         senden(config)
 
 
-@pytest.mark.parametrize("adresse", ["/uploads/bild.png", "https://gratulo.example.com/uploads/bild.png"])
+@pytest.mark.parametrize(
+    "adresse", ["/uploads/bild.png", "https://gratulo.example.com/uploads/bild.png"]
+)
 def test_bild_wird_eingebettet_und_verkleinert(smtp, adresse):
     Image.new("RGB", (1600, 400), "red").save(mailer.UPLOADS_DIR / "bild.png")
-    mailer.send_mail(konfiguration(), "an@example.com", "B", f'<p><img alt="x" src="{adresse}"></p>')
+    mailer.send_mail(
+        konfiguration(), "an@example.com", "B", f'<p><img alt="x" src="{adresse}"></p>'
+    )
     nachricht = smtp[-1][3]
     [bild] = [t for t in nachricht.walk() if t.get_content_type() == "image/png"]
     [html] = [t for t in nachricht.walk() if t.get_content_type() == "text/html"]
@@ -230,5 +248,7 @@ def test_bild_wird_eingebettet_und_verkleinert(smtp, adresse):
 
 
 def test_fehlendes_bild_verhindert_die_mail_nicht(smtp):
-    mailer.send_mail(konfiguration(), "an@example.com", "B", '<img src="/uploads/gibt-es-nicht.png">')
+    mailer.send_mail(
+        konfiguration(), "an@example.com", "B", '<img src="/uploads/gibt-es-nicht.png">'
+    )
     assert smtp[-1][0] == "mail"

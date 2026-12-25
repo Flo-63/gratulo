@@ -16,7 +16,9 @@ HEUTE = date(2027, 3, 10)
 def versand(db, monkeypatch):
     """Zwei Gruppen ohne Mitglieder; statt in die Warteschlange gehen Mails in eine Liste."""
     mails = []
-    monkeypatch.setattr(mailer_service, "enqueue_mails", lambda neue: mails.extend(m["to"] for m in neue))
+    monkeypatch.setattr(
+        mailer_service, "enqueue_mails", lambda neue: mails.extend(m["to"] for m in neue)
+    )
     standard = db.query(models.Group).filter_by(is_default=True).one()
     andere = models.Group(name="Andere", is_default=False)
     db.add(andere)
@@ -78,7 +80,9 @@ def test_job_bleibt_bei_seiner_gruppe(versand, db, auswahl):
     v.lauf("standard", auswahl)
     job = v.lauf("andere", auswahl)
     assert mails == ["eins@example.com"]
-    assert [log.status for log in db.query(models.MailerJobLog).filter_by(job_id=job.id)] == ["no_recipients"]
+    assert [log.status for log in db.query(models.MailerJobLog).filter_by(job_id=job.id)] == [
+        "no_recipients"
+    ]
 
 
 def test_jede_gruppe_bekommt_ihre_mail(versand):
@@ -117,7 +121,9 @@ def test_kopie_steht_nur_im_umschlag(db, monkeypatch):
     monkeypatch.setattr(mailer, "wait_for_slot", lambda *_, **__: None)
     monkeypatch.setattr(mailer.smtplib, "SMTP", Smtp)
     config = db.query(models.MailerConfig).first()
-    mailer.send_mail(config, "an@example.com", "Betreff", "<p>Hallo</p>", bcc_address="kopie@example.com")
+    mailer.send_mail(
+        config, "an@example.com", "Betreff", "<p>Hallo</p>", bcc_address="kopie@example.com"
+    )
     [(an, inhalt)] = gesendet
     assert an == ["an@example.com", "kopie@example.com"]
     assert "kopie@example.com" not in inhalt and "\nbcc:" not in inhalt.lower()
