@@ -33,7 +33,7 @@ Template editor uses **TinyMCE** (GPL Community Edition).
 - **Two fully configurable date fields** for different use cases:
   - Customizable field names (e.g. “Birthday”, “Club entry”, “Service Start”, “Maintenance Date”)
   - Adjustable meaning of each field as either `ANNIVERSARY` (e.g. birthdays, memberships) or `EVENT` (e.g. recurring service or maintenance dates)
-  - Optional frequency setting (in months) for repeating events, e.g. every 6 or 12 months
+  - Interval in months for `EVENT` fields: one mail is sent, that many months after the date
 - **Group & Member Management** – manually, via import, or through the API
 - **Template-based email creation** via **TinyMCE** (Community Edition)
 - **Job Scheduler** powered by **APScheduler**
@@ -179,7 +179,7 @@ BASE_URL=http://localhost:8000
 # ---------------------------------------------------------------------
 LABEL_DATE1="Birthday"               # Label for first date field
 LABEL_DATE1_TYPE="ANNIVERSARY"       # Type: ANNIVERSARY or EVENT
-LABEL_DATE1_FREQUENCY_MONTHS=12      # For EVENT: repeat interval in months
+LABEL_DATE1_FREQUENCY_MONTHS=12      # For EVENT: one mail, X months after the date
 
 LABEL_DATE2="Entry"                  # Label for second date field
 LABEL_DATE2_TYPE="ANNIVERSARY"
@@ -198,8 +198,9 @@ This configuration defines:
 The application now supports fully customizable field labels and event types.  
 This allows Gratulo to adapt to various domains beyond clubs — e.g. for company anniversaries, recurring service appointments, or customer relationship reminders.
 
-- `ANNIVERSARY` fields automatically detect *round* occasions (e.g., 10, 20, 25, 50 years)
-- `EVENT` fields use a recurring frequency (in months)
+- `ANNIVERSARY` fields send every year and automatically detect *round* occasions (e.g., 10, 20, 25, 50 years). People born on February 29 get their mail on March 1 in years without a leap day
+- `EVENT` fields send one single mail, the configured number of months after the date. Enter a new date for the next one
+- Job times and weekdays use the time zone `LOCAL_TZ` (default `Europe/Berlin`), whatever zone the server runs in
 - All UI captions (entity names, section titles, and grammatical gender) are configurable
 - Encryption key (APP_SECRET) for Fernet-based field encryption.
 - Session and HTTPS settings for cookie management.

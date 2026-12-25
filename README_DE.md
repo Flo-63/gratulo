@@ -20,7 +20,7 @@ Zur Bearbeitung von Vorlagen wird der Editor **TinyMCE** in der GPL Community Ed
 - **Zwei vollständig konfigurierbare Datumsfelder** für unterschiedliche Anwendungsfälle:
   - Frei benennbare Feldnamen (z. B. "Geburtstag", "Vereinseintritt", „Wartungstermin“, „Servicebeginn“ etc.)
   - Einstellbare Bedeutung der Datumsfelder als `ANNIVERSARY` (z. B. Jubiläen) oder `EVENT` (z. B. regelmäßige Termine)
-  - Frequenzsteuerung für wiederkehrende Events in Monaten (z. B. alle 6 Monate)
+  - Für `EVENT` einstellbarer Abstand in Monaten: Die Mail geht einmal hinaus, so viele Monate nach dem Datum
 - Erkennung und Behandlung von "runden" Geburtstagen und Jubiläen
 - Verwaltung von Adressaten und Gruppen über UI, Import oder API
 - Vorlagenbasierte E-Mail-Erstellung über TinyMCE Community Edition
@@ -149,7 +149,7 @@ BASE_URL=http://localhost:8000
 # ---------------------------------------------------------------------
 LABEL_DATE1="Geburtstag"             # Bezeichnung des ersten Datumsfelds
 LABEL_DATE1_TYPE="ANNIVERSARY"       # Typ: ANNIVERSARY oder EVENT
-LABEL_DATE1_FREQUENCY_MONTHS=12      # Nur bei EVENT relevant: Wiederholung alle X Monate
+LABEL_DATE1_FREQUENCY_MONTHS=12      # Nur bei EVENT: eine Mail X Monate nach dem Datum
 
 LABEL_DATE2="Eintritt"               # Bezeichnung des zweiten Datumsfelds
 LABEL_DATE2_TYPE="ANNIVERSARY"
@@ -168,8 +168,9 @@ Diese Konfiguration enthält:
 - Neue Konfigurationsoptionen für die Feldbezeichnungen und Feldtypen
    → erlaubt flexible Anpassung der Anwendung für andere Domänen (z. B. Firmen, Vereine, Servicepläne)
 - Steuerung der Ereignislogik:
-  - ANNIVERSARY: erkennt automatisch runde Jubiläen
-  - EVENT: nutzt eine einstellbare Wiederholungsfrequenz in Monaten
+  - ANNIVERSARY: jedes Jahr am Datum, erkennt automatisch runde Jubiläen. Wer am 29. Februar Geburtstag hat, bekommt die Mail in Jahren ohne Schalttag am 1. März
+  - EVENT: eine einzige Mail, die eingestellte Zahl von Monaten nach dem Datum. Für den nächsten Termin wird das Datum neu eingetragen
+- Uhrzeiten und Wochentage der Aufträge gelten in der Zeitzone `LOCAL_TZ` (Vorgabe `Europe/Berlin`), egal in welcher Zone der Server läuft
 - Anpassung aller Beschriftungen in der UI (Einzahl, Mehrzahl, Gender)Verschlüsselungs-Token (APP_SECRET) für gespeicherte Daten
 - Sitzungsparameter und HTTPS-Optionen
 - Redis-Verbindung für Rate Limiting und Anmelde-Schutz
