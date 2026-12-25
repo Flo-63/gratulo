@@ -20,6 +20,7 @@ from sqlalchemy import update
 
 from app.core import models
 from app.core.constants import SYSTEM_GROUP_ID_ALL
+from app.services.scheduler import unschedule
 
 
 def list_groups(db: Session) -> list[models.Group]:
@@ -183,23 +184,28 @@ def update_group(db: Session, group_id: int, name: str, is_default: bool = False
 
 def delete_group(db: Session, group_id: int) -> None:
     """
-    Deletes a specific group by its ID from the database. If the deleted group
-    was marked as a default group, ensures another default group exists.
+    Deletes a group. Its members, including those in the trash, move to the default
+    group; its mailer jobs are deleted and unscheduled.
 
     Args:
         db: Database session for the current operation.
         group_id: Unique identifier of the group to be deleted.
 
+    Raises:
+        HTTPException: If the group is the default group or the system group.
     """
     g = get_group(db, group_id)
-    was_default = g.is_default
+    if g.is_default or g.id == SYSTEM_GROUP_ID_ALL:
+        raise HTTPException(status_code=400, detail=f"Die Gruppe '{g.name}' kann nicht gelöscht werden")
 
+    default = ensure_default_exists(db)
+    db.query(models.Member).filter(models.Member.group_id == g.id).update({models.Member.group_id: default.id})
+    job_ids = [job.id for job in g.mailer_jobs]
     db.delete(g)
     db.commit()
 
-    # immer eine Defaultgruppe garantieren
-    if was_default:
-        ensure_default_exists(db)
+    for job_id in job_ids:
+        unschedule(job_id)
 
 
 def ensure_default_exists(db: Session) -> models.Group:

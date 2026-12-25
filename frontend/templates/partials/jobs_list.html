@@ -1,5 +1,13 @@
 <!-- templates/partials/jobs_list.html -->
 <div class="bg-white shadow rounded-lg border border-gray-100 text-sm text-gray-700 h-full flex flex-col overflow-y-auto">
+  {% if groups_without_job %}
+  <div class="bg-yellow-50 border-b border-yellow-300 text-yellow-800 px-4 py-3">
+    <strong>Ohne eigenen Auftrag</strong> bekommen diese Gruppen keine Mails:
+    {% for label, names in groups_without_job.items() %}
+      <span>{{ label }}: {{ names|join(', ') }}</span>{% if not loop.last %} · {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
   <table class="min-w-full divide-y divide-gray-200">
     <thead class="bg-gray-50 text-xs uppercase text-gray-500 font-semibold tracking-wider">
       <tr>

@@ -396,7 +396,7 @@ class Group(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(50), nullable=False, unique=True, index=True)
 
-    members = relationship("Member", back_populates="group", cascade="all, delete")
+    members = relationship("Member", back_populates="group")
     mailer_jobs = relationship("MailerJob", back_populates="group", cascade="all, delete")
 
     is_default = Column(Boolean, default=False, nullable=False)

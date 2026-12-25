@@ -74,6 +74,21 @@ def test_monatlich(senden, db):
     assert (lauf.day, lauf.hour, lauf.minute) == (15, 6, 0)
 
 
+@pytest.mark.parametrize("tag", range(7))
+def test_wochentag(senden, db, tag):
+    """0 ist Sonntag, wie im Formular."""
+    senden(interval_type="weekly", weekday=str(tag))
+    lauf = geplant(auftraege(db)[0]).next_run_time
+    assert lauf.isoweekday() % 7 == tag and (lauf.hour, lauf.minute) == (7, 30)
+
+
+def test_uhrzeit_gilt_in_deutschland(senden, db):
+    """Auch wenn der Rechner in einer anderen Zeitzone läuft."""
+    assert scheduler.get_scheduler().timezone == BERLIN
+    senden()
+    assert geplant(auftraege(db)[0]).next_run_time.astimezone(BERLIN).strftime("%H:%M") == "07:30"
+
+
 def test_aendern_ersetzt_den_zeitplan(senden, db):
     senden()
     [job] = auftraege(db)
@@ -169,3 +184,42 @@ def test_uebersicht(senden, angemeldet, redis):
     assert stand["running"] and {"mail_queue_worker"} < {j["id"] for j in stand["jobs"]}
     assert "<strong>0</strong> in Queue" in angemeldet.get("/htmx/jobs/queue-status").text
     assert angemeldet.get("/htmx/jobs/job-status").status_code == 200
+
+
+def test_geloeschter_auftrag_laeuft_nicht_mehr(senden, angemeldet, db):
+    senden()
+    [job] = auftraege(db)
+    kennung = f"job_{job.id}"
+    angemeldet.delete(f"/htmx/jobs/{job.id}")
+    assert scheduler.get_scheduler().get_job(kennung) is None
+
+
+HINWEIS = "Ohne eigenen Auftrag"
+
+
+def test_hinweis_auf_gruppe_ohne_auftrag(senden, angemeldet, db, mitglied):
+    andere = models.Group(name="Rennrad", is_default=False)
+    db.add_all([andere, models.Group(name="Leer", is_default=False)])
+    db.commit()
+    senden()
+    # Eine Gruppe ohne Mitglieder braucht keinen Auftrag
+    assert HINWEIS not in angemeldet.get("/htmx/jobs/list").text
+    mitglied(group_id=andere.id)
+    seite = angemeldet.get("/htmx/jobs/list").text
+    assert HINWEIS in seite and "Geburtstag: Rennrad" in seite and "Leer" not in seite
+    # Eintritte verschickt hier niemand, also fehlt auch nichts
+    assert "Eintritt: " not in seite
+    senden(name="Zweiter", group_id=andere.id)
+    assert HINWEIS not in angemeldet.get("/htmx/jobs/list").text
+
+
+def test_hinweis_auch_nach_dem_loeschen(senden, angemeldet, db, mitglied):
+    andere = models.Group(name="Rennrad", is_default=False)
+    db.add(andere)
+    db.commit()
+    mitglied(group_id=andere.id)
+    senden()
+    senden(name="Zweiter", group_id=andere.id)
+    zweiter = auftraege(db)[1]
+    antwort = angemeldet.delete(f"/htmx/jobs/{zweiter.id}").text
+    assert HINWEIS in antwort and "Probe" in antwort and "Standard" in antwort

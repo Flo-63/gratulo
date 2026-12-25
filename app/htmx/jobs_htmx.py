@@ -25,11 +25,12 @@ from app.core.database import get_db
 from app.core.deps import jinja_templates, context
 from app.core.auth import require_admin
 from app.core import models
-from app.core.constants import MAIL_QUEUE_INTERVAL_SECONDS, RATE_LIMIT_WINDOW, SYSTEM_GROUP_ID_ALL, LOCAL_TZ
+from app.core.constants import LABELS_DISPLAY, LOCAL_TZ, RATE_LIMIT_WINDOW, SYSTEM_GROUP_ID_ALL
 from app.helpers.cron_helper import cron_to_human
+from app.services import group_service
 from app.services.job_service import save_job
 from app.services.mail_queue import get_queue_status
-from app.services.scheduler import get_scheduler
+from app.services.scheduler import get_scheduler, unschedule
 
 
 jobs_htmx_router = APIRouter(
@@ -39,40 +40,54 @@ jobs_htmx_router = APIRouter(
 )
 
 
-@jobs_htmx_router.get("/list", response_class=HTMLResponse)
-def jobs_list(request: Request, db: Session = Depends(get_db)):
+def groups_without_job(db: Session, jobs: list[models.MailerJob]) -> dict[str, list[str]]:
     """
-    Fetches and renders a list of mailer jobs, sorted by creation date in descending order.
-    Adds human-readable cron expressions and resolves group names correctly, including
-    the special system group 'Alle Gruppen'.
-    """
+    Finds groups with active members that a recurring date job leaves out.
 
-    # Lade alle Jobs inkl. verknüpfter Gruppen (Vermeidung von Lazy Loading)
+    Only selections that are in use count: if nobody sends mails for the second
+    date, no group is missing a job for it.
+
+    Returns:
+        dict[str, list[str]]: Group names per label of the date.
+    """
+    occupied = {gid for (gid,) in db.query(models.Member.group_id).filter(models.Member.is_deleted == False).distinct()}
+    groups = [g for g in group_service.list_groups(db) if g.id in occupied]
+    missing = {}
+    for selection in ("date1", "date2"):
+        covered = {j.group_id for j in jobs if j.cron and j.selection == selection}
+        if covered and SYSTEM_GROUP_ID_ALL not in covered:
+            names = [g.name for g in groups if g.id not in covered]
+            if names:
+                missing[LABELS_DISPLAY[selection]] = names
+    return missing
+
+
+def render_jobs_list(request: Request, db: Session):
+    """Renders all jobs, newest first, with readable schedules and group names."""
     jobs = (
         db.query(models.MailerJob)
         .options(joinedload(models.MailerJob.group))
         .order_by(models.MailerJob.created_at.desc())
         .all()
     )
-
-    # Ergänze menschenlesbare Cron-Strings + Gruppenbezeichnung
     for j in jobs:
         j.cron_human = cron_to_human(j.cron) if j.cron else None
-
-        # Fallback für Systemgruppe
         if j.group_id == SYSTEM_GROUP_ID_ALL:
             j.group_name = "Alle Gruppen"
-        elif j.group:
-            j.group_name = j.group.name
         else:
-            j.group_name = None
+            j.group_name = j.group.name if j.group else None
 
-    # Übergib ORM-Objekte ans Template
     return jinja_templates.TemplateResponse(
         request=request,
         name="partials/jobs_list.html",
-        context={"jobs": jobs}
+        context={"jobs": jobs, "groups_without_job": groups_without_job(db, jobs)},
     )
+
+
+@jobs_htmx_router.get("/list", response_class=HTMLResponse)
+def jobs_list(request: Request, db: Session = Depends(get_db)):
+    """Shows the list of mailer jobs."""
+    return render_jobs_list(request, db)
 
 
 @jobs_htmx_router.post("", response_class=Response)
@@ -215,15 +230,8 @@ def delete_job(job_id: int, request: Request, db: Session = Depends(get_db)):
     db.delete(job)
     db.commit()
 
-    jobs = db.query(models.MailerJob).order_by(models.MailerJob.created_at.desc()).all()
-    for j in jobs:
-        j.cron_human = cron_to_human(j.cron) if j.cron else None
-
-    return jinja_templates.TemplateResponse(
-        request=request,
-        name="partials/jobs_list.html",
-        context={"jobs": jobs, "local_tz": LOCAL_TZ}
-    )
+    unschedule(job_id)
+    return render_jobs_list(request, db)
 
 
 @jobs_htmx_router.get("/{job_id}/logs", response_class=HTMLResponse)
