@@ -13,7 +13,7 @@ from app.helpers import mailer
 from app.htmx import templates_htmx
 from app.main import app
 
-PROJEKT = Path(__file__).resolve().parent.parent
+PROJEKT = Path(__file__).resolve().parents[2]
 
 
 def test_datenbank_und_bilder_liegen_ausserhalb():
